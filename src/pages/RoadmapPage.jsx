@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { CalendarRange, Map, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
+import { Bell, CalendarRange, Map, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 
 import { get } from '../lib/api';
+import { isDesktopApp } from '../lib/desktop';
 import { cn, formatDate } from '../lib/format';
 import {
 	buildCapacityPayload,
@@ -49,6 +50,7 @@ import RoadmapNodeCard, {
 	launchNodeSectionAttempt,
 	resolveNodeQuizUuid
 } from '../components/roadmap/RoadmapNodeCard';
+import SyncRemindersModal from '../components/roadmap/SyncRemindersModal';
 import { paginateClient } from '../hooks/useListControls';
 
 const PATH_PAGE_SIZE = 8;
@@ -482,6 +484,10 @@ function ForkModal({ open, onClose, catalog, quizSources }) {
 					value={deadline}
 					onChange={(e) => setDeadline(e.target.value)}
 				/>
+				<p className="text-muted text-[11px] leading-relaxed">
+					With a deadline, the last section lands on that date; earlier sections are spaced evenly
+					backward (equal gaps, including lead-in after today).
+				</p>
 				<RoadmapCapacityFields
 					hoursPerWeek={hoursPerWeek}
 					onHoursPerWeek={setHoursPerWeek}
@@ -640,7 +646,7 @@ function NodeMasteryModal({ open, onClose, roadmapId, node }) {
 						onChange={(e) => setManualDue(e.target.checked)}
 						className="accent-primary"
 					/>
-					Keep this due date (don&apos;t move on Reset schedule)
+					Keep this due date (until Flush to deadline clears pins)
 				</label>
 			</div>
 		</Modal>
@@ -805,9 +811,8 @@ function CapacitySettingsModal({ open, onClose, roadmap }) {
 		>
 			<div className="space-y-3">
 				<p className="text-muted text-xs">
-					A new deadline spreads auto-scheduled section due dates across your study days from today
-					through that date. Hours and study days pack work from today. Pinned dates stay. If the
-					work cannot finish by the deadline, the deadline is extended.
+					A new deadline puts the last section on that date and spaces earlier sections evenly
+					backward across study days (clears pinned dues).
 				</p>
 				<Input
 					label="Deadline"
@@ -840,7 +845,7 @@ function ResetScheduleModal({ open, onClose, onConfirm, pending }) {
 		<Modal
 			open={open}
 			onClose={close}
-			title="Reset schedule?"
+			title="Flush to deadline?"
 			size="sm"
 			footer={
 				<>
@@ -848,15 +853,15 @@ function ResetScheduleModal({ open, onClose, onConfirm, pending }) {
 						Cancel
 					</Button>
 					<Button loading={pending} onClick={onConfirm}>
-						Reset schedule
+						Flush to deadline
 					</Button>
 				</>
 			}
 		>
 			<p className="text-muted text-sm leading-relaxed">
-				Re-pack all auto-scheduled sections onto your study days using hours/week and hours/day from
-				today? Pinned due dates are kept. If work cannot fit before the deadline, the deadline is
-				extended. This cannot be undone.
+				Last section → roadmap deadline; earlier sections are spaced evenly backward across study
+				days (equal gaps, including lead-in after today). Manual/pinned dues are cleared. Without a
+				deadline, sections are capacity-packed. This cannot be undone.
 			</p>
 		</Modal>
 	);
@@ -874,10 +879,13 @@ function RoadmapDetail({ roadmap, onBack }) {
 	const [bulkOpen, setBulkOpen] = useState(false);
 	const [capacityOpen, setCapacityOpen] = useState(false);
 	const [resetScheduleOpen, setResetScheduleOpen] = useState(false);
+	const [remindersOpen, setRemindersOpen] = useState(false);
 	const [mobileTab, setMobileTab] = useState('path');
 	const [pathPage, setPathPage] = useState(1);
 	const [todayPage, setTodayPage] = useState(1);
 	const [weekPage, setWeekPage] = useState(1);
+	const showReminders = isDesktopApp();
+	const dueNodeCount = useMemo(() => nodes.filter((n) => n?.due_date).length, [nodes]);
 	const resync = useResyncRoadmap();
 	const resetSchedule = useResetRoadmapSchedule();
 	const sourceQuizUuid = roadmap.linked_quiz_uuid
@@ -933,12 +941,28 @@ function RoadmapDetail({ roadmap, onBack }) {
 	const handleResetSchedule = () => {
 		resetSchedule.mutate(roadmap.id, {
 			onSuccess: (data) => {
-				toast.success('Schedule reset.');
+				toast.success('Due dates flushed to deadline.');
 				toastIfDeadlineExtended(data, toast);
 				setResetScheduleOpen(false);
 			},
-			onError: (err) => toast.error(err.response?.data?.detail || 'Could not reset schedule.')
+			onError: (err) => toast.error(err.response?.data?.detail || 'Could not flush schedule.')
 		});
+	};
+
+	const handleRemindersSuccess = (result) => {
+		const created = result?.created ?? 0;
+		const updated = result?.updated ?? 0;
+		const skipped = result?.skipped ?? 0;
+		const list = result?.listName || 'Zenith Quiz Maker';
+		const parts = [];
+		if (created) parts.push(`${created} created`);
+		if (updated) parts.push(`${updated} updated`);
+		if (skipped) parts.push(`${skipped} skipped`);
+		toast.success(
+			parts.length
+				? `Reminders synced to “${list}” (${parts.join(', ')}).`
+				: `Reminders synced to “${list}”.`
+		);
 	};
 
 	const handleUnlinkedQuiz = () => {
@@ -1121,11 +1145,24 @@ function RoadmapDetail({ roadmap, onBack }) {
 						variant="secondary"
 						className="h-8"
 						onClick={() => setResetScheduleOpen(true)}
-						title="Re-pack due dates using study capacity from today"
+						title="Evenly space section due dates from today through the deadline"
 					>
 						<CalendarRange size={14} className="mr-1" />
-						Reset schedule
+						Flush to deadline
 					</Button>
+					{showReminders && (
+						<Button
+							size="sm"
+							variant="secondary"
+							className="h-8"
+							disabled={!dueNodeCount}
+							onClick={() => setRemindersOpen(true)}
+							title="Review times and priorities, then write to macOS Reminders"
+						>
+							<Bell size={14} className="mr-1" />
+							Sync Reminders
+						</Button>
+					)}
 					<Button
 						size="sm"
 						variant="ghost"
@@ -1194,6 +1231,17 @@ function RoadmapDetail({ roadmap, onBack }) {
 				onConfirm={handleResetSchedule}
 				pending={resetSchedule.isPending}
 			/>
+			{showReminders && (
+				<SyncRemindersModal
+					open={remindersOpen}
+					onClose={() => setRemindersOpen(false)}
+					roadmapId={roadmap.id}
+					roadmapTitle={roadmap.title}
+					nodes={nodes}
+					onSuccess={handleRemindersSuccess}
+					onError={(message) => toast.error(message)}
+				/>
+			)}
 		</div>
 	);
 }

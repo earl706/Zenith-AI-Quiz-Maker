@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Cloud, Cpu, LogOut, Settings as SettingsIcon, Shield } from 'lucide-react';
 
 import { get, patch, post } from '../lib/api';
+import { isDesktopApp } from '../lib/desktop';
 import { cn } from '../lib/format';
 import { toast } from '../stores/toastStore';
 import { useAuthStore } from '../stores/authStore';
@@ -323,6 +324,13 @@ function NotificationPrefsCard() {
 						}
 					}}
 				/>
+				{isDesktopApp() && (
+					<p className="text-muted text-xs leading-relaxed">
+						Optional <span className="text-fg">Sync Reminders</span> on a roadmap writes section due
+						dates into the macOS Reminders list “Zenith Quiz Maker”. Allow access under System
+						Settings → Privacy &amp; Security → Reminders if prompted.
+					</p>
+				)}
 			</CardBody>
 		</Card>
 	);

@@ -87,7 +87,12 @@ export default function AttemptStatusPanel({
 				return;
 			}
 
-			if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+			if (
+				(event.metaKey || event.ctrlKey) &&
+				!event.shiftKey &&
+				!event.altKey &&
+				event.key === 'Enter'
+			) {
 				event.preventDefault();
 				event.stopPropagation();
 				requestSubmit();

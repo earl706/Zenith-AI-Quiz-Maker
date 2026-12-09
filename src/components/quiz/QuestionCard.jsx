@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 
 import { cn } from '../../lib/format';
 import { answersEqual } from '../../lib/mathAnswersEqual';
@@ -127,6 +127,21 @@ function QuestionCard({
 		notifyAnswered(nextAnswer);
 		onIdentificationRevealed?.(question.id);
 	};
+
+	const revealIfAnsweredRef = useRef(revealIfAnswered);
+	useEffect(() => {
+		revealIfAnsweredRef.current = revealIfAnswered;
+	});
+
+	useEffect(() => {
+		if (!codeQuiz) return undefined;
+		const onCodeCheck = (event) => {
+			if (String(event.detail?.questionId) !== String(question.id)) return;
+			revealIfAnsweredRef.current();
+		};
+		window.addEventListener('zenith-code-check-answer', onCodeCheck);
+		return () => window.removeEventListener('zenith-code-check-answer', onCodeCheck);
+	}, [codeQuiz, question.id]);
 
 	return (
 		<div className="space-y-3">
@@ -280,6 +295,7 @@ function QuestionCard({
 					type="button"
 					disabled={!hasAnswer}
 					onClick={() => revealIfAnswered()}
+					title={codeQuiz ? 'Check answer (⌘⇧↵)' : undefined}
 					className="bg-primary text-primary-fg disabled:bg-muted/30 disabled:text-muted w-full cursor-pointer rounded-md px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed"
 				>
 					Check answer

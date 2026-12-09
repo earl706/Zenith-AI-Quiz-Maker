@@ -30,6 +30,7 @@ export default function CodeAnswerInput({
 				placeholder="Write your code answer…"
 				minHeight="12rem"
 				autoFocus={autoFocus && !readOnly && !disabled}
+				disableAutocompletion
 			/>
 		</div>
 	);

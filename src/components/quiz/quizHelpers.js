@@ -91,7 +91,7 @@ const QUESTION_TYPE_LABELS = {
 	COD: 'Code'
 };
 
-export const SEQUENCE_ITEM_MIN = 3;
+export const SEQUENCE_ITEM_MIN = 2;
 export const SEQUENCE_ITEM_MAX = 100;
 export const SEQUENCE_PLACEHOLDER = /\{\{(\d+)\}\}/g;
 

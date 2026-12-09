@@ -141,6 +141,10 @@ export default function CreateRoadmapFromQuizModal({
 					value={deadline}
 					onChange={(e) => setDeadline(e.target.value)}
 				/>
+				<p className="text-muted text-[11px] leading-relaxed">
+					With a deadline, the last section lands on that date; earlier sections are spaced evenly
+					backward across study days.
+				</p>
 				<RoadmapCapacityFields
 					hoursPerWeek={hoursPerWeek}
 					onHoursPerWeek={setHoursPerWeek}

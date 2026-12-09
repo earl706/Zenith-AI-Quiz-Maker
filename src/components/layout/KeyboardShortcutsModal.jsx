@@ -41,6 +41,7 @@ const GROUPS = [
 		title: 'Attempt',
 		items: [
 			{ keys: [modKey(), 'Enter'], description: 'Submit the attempt' },
+			{ keys: [modKey(), '⇧', 'Enter'], description: 'Check answer on a Code question' },
 			{ keys: ['Esc'], description: 'Exit the attempt (confirms if you have answers)' },
 			{ keys: ['Enter'], description: 'Confirm submit when unanswered questions remain' },
 			{ keys: ['Enter'], description: 'Retake with the same settings on results' }

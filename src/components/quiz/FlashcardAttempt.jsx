@@ -106,6 +106,7 @@ export default function FlashcardAttempt({
 	const goPrevRef = useRef(() => {});
 	const goNextRef = useRef(() => {});
 	const peekToggleRef = useRef(() => {});
+	const codeCheckRef = useRef(() => {});
 
 	const cancelAutoAdvance = () => {
 		if (advanceTimer.current) {
@@ -223,7 +224,14 @@ export default function FlashcardAttempt({
 		if (paused || submitting) return undefined;
 		const onKey = (event) => {
 			if (event.nativeEvent?.isComposing) return;
-			if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
+			if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+			if (event.shiftKey) {
+				if (event.code !== 'Enter' && event.key !== 'Enter') return;
+				if (!codeCheckRef.current()) return;
+				event.preventDefault();
+				event.stopPropagation();
+				return;
+			}
 			const prev = event.code === 'BracketLeft' || event.key === '[';
 			const next = event.code === 'BracketRight' || event.key === ']';
 			const peek = event.code === 'KeyP' || event.key.toLowerCase() === 'p';
@@ -276,6 +284,14 @@ export default function FlashcardAttempt({
 		markCompleted(currentQuestion.id);
 		scheduleAfterReveal(advanceDelayForAnswer(currentQuestion, snapshot));
 	};
+
+	useEffect(() => {
+		codeCheckRef.current = () => {
+			if (!codeQuiz) return false;
+			revealIdentification();
+			return true;
+		};
+	});
 
 	const handleEnterReveal = (patch) => {
 		if (typeof patch === 'string') {
@@ -631,6 +647,7 @@ export default function FlashcardAttempt({
 									variant="secondary"
 									disabled={!hasAnswer || submitting}
 									onClick={() => revealIdentification()}
+									title={codeQuiz ? 'Check answer (⌘⇧↵)' : undefined}
 								>
 									Check answer
 								</Button>

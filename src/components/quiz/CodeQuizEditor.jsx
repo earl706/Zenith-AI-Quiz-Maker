@@ -94,7 +94,8 @@ export default function CodeQuizEditor({
 	minHeight = '10rem',
 	placeholder = '',
 	showFormatButton = true,
-	autoFocus = false
+	autoFocus = false,
+	disableAutocompletion = false
 }) {
 	const theme = useThemeStore((s) => s.theme);
 	const isDark = theme === 'dark';
@@ -134,7 +135,9 @@ export default function CodeQuizEditor({
 				basicSetup={{
 					lineNumbers: true,
 					foldGutter: true,
-					highlightActiveLine: !readOnly
+					highlightActiveLine: !readOnly,
+					autocompletion: !disableAutocompletion,
+					completionKeymap: !disableAutocompletion
 				}}
 				placeholder={placeholder}
 				onChange={(next) => onChange?.(next)}

@@ -3,17 +3,17 @@
  * Accepts absolute http(s), data URLs, or app-relative /static|/media paths.
  * Keep in sync with api.js default API host for local Vite.
  */
-const DEFAULT_API_BASE = 'http://127.0.0.1:8001/api';
+const DEFAULT_API_BASE = 'http://127.0.0.1:8000/api';
 
 function apiOrigin() {
 	const apiBase = import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE;
 	try {
 		return new URL(
 			apiBase,
-			typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:8001'
+			typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:8000'
 		).origin;
 	} catch {
-		return 'http://127.0.0.1:8001';
+		return 'http://127.0.0.1:8000';
 	}
 }
 

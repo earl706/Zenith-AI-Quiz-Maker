@@ -376,6 +376,34 @@ export default function QuizAttempt() {
 		return () => document.removeEventListener('keydown', onKey, true);
 	}, [quizResults, quizData.flashcard_quiz, retakeSettingsOpen, resumePromptOpen, commitAnswers]);
 
+	useEffect(() => {
+		if (
+			quizResults ||
+			paused ||
+			quizData.flashcard_quiz ||
+			retakeSettingsOpen ||
+			resumePromptOpen
+		) {
+			return undefined;
+		}
+		const onKey = (event) => {
+			if (event.nativeEvent?.isComposing) return;
+			if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey) return;
+			if (event.code !== 'Enter' && event.key !== 'Enter') return;
+			const activeCard = document.activeElement?.closest?.('[data-attempt-question-id]');
+			const questionId =
+				activeCard?.getAttribute('data-attempt-question-id') || lastFocusedQuestionIdRef.current;
+			if (questionId == null || questionId === '') return;
+			const question = questionsRef.current.find((q) => String(q.id) === String(questionId));
+			if (!question || !isCodeQuestion(question)) return;
+			event.preventDefault();
+			event.stopPropagation();
+			window.dispatchEvent(new CustomEvent('zenith-code-check-answer', { detail: { questionId } }));
+		};
+		document.addEventListener('keydown', onKey, true);
+		return () => document.removeEventListener('keydown', onKey, true);
+	}, [quizResults, paused, quizData.flashcard_quiz, retakeSettingsOpen, resumePromptOpen]);
+
 	const handleQuestionAnswered = useCallback(
 		(questionId, fullyCorrect = false) => {
 			if (focusAdvanceTimer.current) {

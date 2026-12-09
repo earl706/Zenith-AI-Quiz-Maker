@@ -9,7 +9,7 @@ function isTransientAuthError(err) {
 	return status >= 500 || status === 429;
 }
 
-const baseURL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8001/api';
+const baseURL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api';
 
 function applySession(set, data) {
 	if (data.mfa_required) {
