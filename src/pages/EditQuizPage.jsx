@@ -31,6 +31,15 @@ import {
 	Textarea
 } from '../components/ui';
 import MathInput from '../components/quiz/MathInput';
+import {
+	QuestionFaces,
+	QuestionHeaderActions,
+	QUESTION_CARD_GROUP_CLASS,
+	QUESTION_CARD_HOVER_CLASS,
+	TeachingContentDisclosure,
+	isMcqQuestion,
+	usePinnedQuestions
+} from '../components/quiz/QuestionReveal';
 import SequenceItemEditor from '../components/quiz/SequenceItemEditor';
 import WrappingTextInput from '../components/quiz/WrappingTextInput';
 import ChessSpecEditor from '../components/quiz/ChessSpecEditor';
@@ -146,7 +155,10 @@ export default function EditQuizPage() {
 	const [questions, setQuestions] = useState([]);
 	const [sections, setSections] = useState([]);
 	const sectionsRef = useRef(sections);
-	sectionsRef.current = sections;
+	useEffect(() => {
+		sectionsRef.current = sections;
+	}, [sections]);
+	const { isAnswerVisible, pin, cardProps } = usePinnedQuestions();
 	const [isPublic, setIsPublic] = useState(false);
 	const [imagePreview, setImagePreview] = useState(null);
 	const [settingsOpen, setSettingsOpen] = useState(false);
@@ -1085,10 +1097,25 @@ export default function EditQuizPage() {
 										const index = authoringQuestions.findIndex((q) => q.id === question.id);
 										const reviewMeta = aiProposal.metaFor(question.id);
 										const isRemoved = question._reviewKind === 'removed';
+										const answerSummary = question.codeQuiz
+											? 'Code answer'
+											: question.sequence
+												? `${question.sequenceItems?.length || 0} sequence items`
+												: question.chessPuzzle
+													? 'Chess puzzle line'
+													: question.identification
+														? 'Short answer'
+														: `${question.choices?.length || 0} choices`;
 										return (
 											<Card
 												id={questionAuthoringCardId(question.id)}
-												className={cn('overflow-hidden', reviewCardClassName(reviewMeta))}
+												{...cardProps(question.id)}
+												className={cn(
+													QUESTION_CARD_GROUP_CLASS,
+													QUESTION_CARD_HOVER_CLASS,
+													'overflow-hidden',
+													reviewCardClassName(reviewMeta)
+												)}
 											>
 												<CardHeader
 													className="px-4 py-3"
@@ -1103,6 +1130,7 @@ export default function EditQuizPage() {
 																/>
 															) : (
 																<>
+																	<QuestionHeaderActions>
 																	<QuestionOrderControls
 																		{...questionAuthoringMoveState(
 																			questions,
@@ -1143,6 +1171,7 @@ export default function EditQuizPage() {
 																	>
 																		<X size={15} />
 																	</Button>
+																	</QuestionHeaderActions>
 																</>
 															)}
 														</div>
@@ -1170,55 +1199,66 @@ export default function EditQuizPage() {
 															isRemoved && 'line-through'
 														)}
 													/>
-
+													{!isRemoved && (
+														<ImageDropzone
+															preview={question.question_image_preview}
+															compact
+															aspectRatio="3/2"
+															label="Question image"
+															onPreview={openImagePreview}
+															urlValue={question.question_image_url || ''}
+															onUrlChange={(url) => setQuestionImageUrl(question.id, url)}
+															onClear={() =>
+																!reviewing &&
+																setQuestions((qs) =>
+																	qs.map((q) =>
+																		q.id === question.id
+																			? {
+																					...q,
+																					question_image: null,
+																					question_image_preview: null,
+																					question_image_url: ''
+																				}
+																			: q
+																	)
+																)
+															}
+															onChange={(e) =>
+																!reviewing && handleQuestionImageUpload(question.id, e)
+															}
+														/>
+													)}
+													<QuestionFaces
+														showAnswer={reviewing || isAnswerVisible(question.id)}
+														questionFace={
+															<p className="text-muted text-xs">
+																{answerSummary} · hover or click to edit
+															</p>
+														}
+														answerFace={
+															<div className="space-y-3" data-question-face="answer">
 													{!isRemoved && (
 														<>
-															<ImageDropzone
-																preview={question.question_image_preview}
-																compact
-																aspectRatio="3/2"
-																label="Question image"
-																onPreview={openImagePreview}
-																urlValue={question.question_image_url || ''}
-																onUrlChange={(url) => setQuestionImageUrl(question.id, url)}
-																onClear={() =>
-																	!reviewing &&
-																	setQuestions((qs) =>
-																		qs.map((q) =>
-																			q.id === question.id
-																				? {
-																						...q,
-																						question_image: null,
-																						question_image_preview: null,
-																						question_image_url: ''
-																					}
-																				: q
-																		)
-																	)
-																}
-																onChange={(e) =>
-																	!reviewing && handleQuestionImageUpload(question.id, e)
-																}
-															/>
+
 
 															{question.chessPuzzle && (
-																<ChessSpecEditor
-																	value={question.chessSpec}
-																	recordMode
-																	questionType={questionTypeFromFlags(question)}
-																	onChange={(spec) =>
-																		handleInputChange(question.id, 'chessSpec', spec)
-																	}
-																/>
+																	<ChessSpecEditor
+																		value={question.chessSpec}
+																		recordMode
+																		questionType={questionTypeFromFlags(question)}
+																		onChange={(spec) =>
+																			handleInputChange(question.id, 'chessSpec', spec)
+																		}
+																	/>
 															)}
 
 															{question.codeQuiz && (
-																<CodeSpecEditor
-																	value={question.codeSpec}
-																	onChange={(spec) =>
-																		handleInputChange(question.id, 'codeSpec', spec)
-																	}
-																/>
+																	<CodeSpecEditor
+																		value={question.codeSpec}
+																		onChange={(spec) =>
+																			handleInputChange(question.id, 'codeSpec', spec)
+																		}
+																	/>
 															)}
 
 															<div className="space-y-1.5">
@@ -1275,23 +1315,32 @@ export default function EditQuizPage() {
 																		/>
 																	</>
 																) : question.chessPuzzle ? (
-																	<p className="text-muted text-xs">
-																		Record the solution line on the board above. For single-move
-																		tactics, play one move; for opening drills, play the full line.
-																	</p>
+																		<p className="text-muted text-xs">
+																			Record the solution line on the board above. For single-move
+																			tactics, play one move; for opening drills, play the full line.
+																		</p>
 																) : question.codeQuiz ? (
-																	<p className="text-muted text-xs">
-																		Author the expected solution in the editor above. Attempts use
-																		the same editor; grading is text-to-text after stripping
-																		comments and blanks.
-																	</p>
+																		<p className="text-muted text-xs">
+																			Author the expected solution in the editor above. Attempts use
+																			the same editor; grading is text-to-text after stripping
+																			comments and blanks.
+																		</p>
 																) : question.mathematical ? (
-																	<MathInput
-																		handleChoicesChange={handleChoicesChange}
-																		handleInputChange={handleInputChange}
-																		question={question}
-																		removeChoice={removeChoice}
-																	/>
+																	isMcqQuestion(question) ? (
+																		<MathInput
+																			handleChoicesChange={handleChoicesChange}
+																			handleInputChange={handleInputChange}
+																			question={question}
+																			removeChoice={removeChoice}
+																		/>
+																	) : (
+																			<MathInput
+																				handleChoicesChange={handleChoicesChange}
+																				handleInputChange={handleInputChange}
+																				question={question}
+																				removeChoice={removeChoice}
+																			/>
+																	)
 																) : question.identification ? (
 																	<div className="flex items-start gap-2">
 																		<button
@@ -1389,7 +1438,7 @@ export default function EditQuizPage() {
 																)}
 															</div>
 
-															{!question.identification && !question.sequence && !reviewing && (
+															{isMcqQuestion(question) && !reviewing && (
 																<Button
 																	variant="ghost"
 																	size="sm"
@@ -1399,64 +1448,62 @@ export default function EditQuizPage() {
 																	<Plus size={13} /> Add choice
 																</Button>
 															)}
-															<details className="border-line rounded-md border p-3">
-																<summary className="text-muted cursor-pointer text-xs font-semibold">
-																	Teaching content
-																</summary>
-																<div className="mt-3 space-y-3">
-																	{perQuestionTimerEnabled && (
-																		<QuestionTimerOverrideField
-																			value={question.perQuestionTimeSeconds}
-																			quizDefaultSeconds={perQuestionTimeSeconds}
-																			disabled={reviewing}
-																			onChange={(seconds) =>
-																				handleInputChange(
-																					question.id,
-																					'perQuestionTimeSeconds',
-																					seconds
-																				)
-																			}
-																		/>
-																	)}
-																	<Textarea
-																		label="Explanation"
-																		rows={3}
-																		value={question.explanation || ''}
-																		onChange={(e) =>
-																			handleInputChange(question.id, 'explanation', e.target.value)
-																		}
+															<TeachingContentDisclosure onOpen={() => pin(question.id)}>
+																{perQuestionTimerEnabled && (
+																	<QuestionTimerOverrideField
+																		value={question.perQuestionTimeSeconds}
+																		quizDefaultSeconds={perQuestionTimeSeconds}
 																		disabled={reviewing}
-																	/>
-																	<Textarea
-																		label="Worked solution"
-																		rows={5}
-																		value={question.workedSolution || ''}
-																		onChange={(e) =>
+																		onChange={(seconds) =>
 																			handleInputChange(
 																				question.id,
-																				'workedSolution',
-																				e.target.value
+																				'perQuestionTimeSeconds',
+																				seconds
 																			)
 																		}
-																		disabled={reviewing}
 																	/>
-																	<Textarea
-																		label="Source citation"
-																		rows={2}
-																		value={question.sourceCitation || ''}
-																		onChange={(e) =>
-																			handleInputChange(
-																				question.id,
-																				'sourceCitation',
-																				e.target.value
-																			)
-																		}
-																		disabled={reviewing}
-																	/>
-																</div>
-															</details>
+																)}
+																<Textarea
+																	label="Explanation"
+																	rows={3}
+																	value={question.explanation || ''}
+																	onChange={(e) =>
+																		handleInputChange(question.id, 'explanation', e.target.value)
+																	}
+																	disabled={reviewing}
+																/>
+																<Textarea
+																	label="Worked solution"
+																	rows={5}
+																	value={question.workedSolution || ''}
+																	onChange={(e) =>
+																		handleInputChange(
+																			question.id,
+																			'workedSolution',
+																			e.target.value
+																		)
+																	}
+																	disabled={reviewing}
+																/>
+																<Textarea
+																	label="Source citation"
+																	rows={2}
+																	value={question.sourceCitation || ''}
+																	onChange={(e) =>
+																		handleInputChange(
+																			question.id,
+																			'sourceCitation',
+																			e.target.value
+																		)
+																	}
+																	disabled={reviewing}
+																/>
+															</TeachingContentDisclosure>
 														</>
 													)}
+															</div>
+														}
+													/>
 												</CardBody>
 											</Card>
 										);

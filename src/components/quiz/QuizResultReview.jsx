@@ -13,6 +13,12 @@ import InlineLatexText from './InlineLatexText';
 import MathRenderer from './MathRenderer';
 import QuestionChessBoard from './QuestionChessBoard';
 import {
+	QuestionFaces,
+	QUESTION_CARD_GROUP_CLASS,
+	QUESTION_CARD_HOVER_CLASS,
+	usePinnedQuestions
+} from './QuestionReveal';
+import {
 	getChoiceData,
 	accuracyTone,
 	chessPuzzleCredit,
@@ -590,10 +596,21 @@ function ResultQuestionCard({ question, submitted, index }) {
 	const credit = answerCredit(question, submitted);
 	const correct = credit === 1;
 	const questionImage = resolveQuestionImageSrc(question);
+	const { isAnswerVisible, cardProps } = usePinnedQuestions();
+	const mcq = !identification && !sequence && !chessPuzzle && !codeQuiz;
+	const hasTeachingContent = Boolean(
+		String(question.explanation || '').trim() ||
+			String(question.worked_solution || '').trim() ||
+			String(question.source_citation || '').trim()
+	);
+	const hasHiddenContent = !mcq || hasTeachingContent;
 
 	return (
 		<Card
+			{...cardProps(question.id ?? index)}
 			className={cn(
+				QUESTION_CARD_GROUP_CLASS,
+				QUESTION_CARD_HOVER_CLASS,
 				'overflow-hidden border-l-4',
 				correct ? 'border-l-success border-success/25' : 'border-l-danger border-danger/25'
 			)}
@@ -601,6 +618,7 @@ function ResultQuestionCard({ question, submitted, index }) {
 			<CardBody className="min-w-0 space-y-3 p-5">
 				<div className="flex items-center justify-between gap-3 pt-4">
 					<p className="text-muted text-xs font-medium tabular-nums">Q{index + 1}</p>
+					<div className="flex items-center gap-1.5">
 					<Badge tone={correct ? 'success' : credit > 0 ? 'warning' : 'danger'}>
 						{(sequence || chessPuzzle) && credit !== 1 && credit > 0 ? (
 							formatScore(credit)
@@ -610,8 +628,16 @@ function ResultQuestionCard({ question, submitted, index }) {
 							<X size={12} aria-hidden />
 						)}
 					</Badge>
+					{hasHiddenContent && (
+						<span className="text-muted text-[0.65rem]">hover for details</span>
+					)}
+					</div>
 				</div>
 
+				<QuestionFaces
+					showAnswer={isAnswerVisible(question.id ?? index)}
+					questionFace={
+						<div className="space-y-3">
 				<QuestionTitle text={question.question} mathematical={math} className="min-w-0 text-2xl" />
 
 				{questionImage && (
@@ -624,20 +650,7 @@ function ResultQuestionCard({ question, submitted, index }) {
 					</div>
 				)}
 
-				{chessPuzzle ? (
-					<ChessPuzzleResult question={question} submitted={submitted} />
-				) : codeQuiz ? (
-					<CodeResult question={question} submitted={submitted} correct={correct} />
-				) : sequence ? (
-					<SequenceResult question={question} submitted={submitted} math={math} />
-				) : identification ? (
-					<IdentificationResult
-						submitted={submitted}
-						correctAnswer={correctAnswer}
-						correct={correct}
-						math={math}
-					/>
-				) : (
+				{mcq && (
 					<ChoiceResult
 						choices={question.choices}
 						submitted={submitted}
@@ -646,7 +659,29 @@ function ResultQuestionCard({ question, submitted, index }) {
 						math={math}
 					/>
 				)}
-				<TeachingContent question={question} />
+						</div>
+					}
+					answerFace={
+						<div className="space-y-3" data-question-face="answer">
+					{!mcq &&
+						(chessPuzzle ? (
+							<ChessPuzzleResult question={question} submitted={submitted} />
+						) : codeQuiz ? (
+							<CodeResult question={question} submitted={submitted} correct={correct} />
+						) : sequence ? (
+							<SequenceResult question={question} submitted={submitted} math={math} />
+						) : identification ? (
+							<IdentificationResult
+								submitted={submitted}
+								correctAnswer={correctAnswer}
+								correct={correct}
+								math={math}
+							/>
+						) : null)}
+					<TeachingContent question={question} />
+						</div>
+					}
+				/>
 			</CardBody>
 		</Card>
 	);

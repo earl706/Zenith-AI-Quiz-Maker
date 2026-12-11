@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
 	Check,
 	ChevronDown,
@@ -8,6 +9,7 @@ import {
 	ChevronsUp,
 	Code2,
 	Image as ImageIcon,
+	Link2,
 	ListOrdered,
 	Plus,
 	Sigma,
@@ -18,7 +20,7 @@ import {
 
 import { cn } from '../../lib/format';
 import { resolveQuizImageSrc } from '../../lib/quizImages';
-import { Input } from '../ui';
+import { Button, Input, Modal } from '../ui';
 import {
 	PER_QUESTION_TIMER_DEFAULT,
 	PER_QUESTION_TIMER_MAX,
@@ -237,6 +239,99 @@ export function QuestionOrderControls({
 	);
 }
 
+/**
+ * Icon-only button that opens a paste-URL modal with a live preview
+ * (question and choice image controls).
+ */
+function ImageUrlButton({ value = '', onSave, onClear, title = 'Image URL', className }) {
+	const [open, setOpen] = useState(false);
+	const [draft, setDraft] = useState('');
+	const [previewError, setPreviewError] = useState(false);
+
+	const trimmed = draft.trim();
+	const preview = trimmed ? resolveQuizImageSrc(trimmed) || trimmed : '';
+
+	const openModal = () => {
+		setDraft(value || '');
+		setPreviewError(false);
+		setOpen(true);
+	};
+
+	return (
+		<>
+			<button
+				type="button"
+				onClick={openModal}
+				aria-label={title}
+				title={title}
+				className={cn(
+					'border-line text-muted hover:border-primary/40 hover:text-primary flex cursor-pointer items-center justify-center rounded-md border border-dashed transition',
+					className
+				)}
+			>
+				<Link2 size={14} />
+			</button>
+			<Modal
+				open={open}
+				onClose={() => setOpen(false)}
+				title={title}
+				size="md"
+				footer={
+					<>
+						{(value || trimmed) && (
+							<Button
+								variant="ghost"
+								onClick={() => {
+									setDraft('');
+									onClear?.();
+								}}
+							>
+								Clear
+							</Button>
+						)}
+						<Button
+							onClick={() => {
+								onSave?.(trimmed);
+								setOpen(false);
+							}}
+							disabled={!trimmed}
+						>
+							Save
+						</Button>
+					</>
+				}
+			>
+				<div className="space-y-3">
+					<Input
+						label="Image URL"
+						type="url"
+						value={draft}
+						onChange={(e) => {
+							setDraft(e.target.value);
+							setPreviewError(false);
+						}}
+						placeholder="https://example.com/image.png"
+						autoFocus
+					/>
+					{preview && !previewError && (
+						<div className="border-line bg-surface-2 flex min-h-24 items-center justify-center rounded-md border p-2">
+							<img
+								src={preview}
+								alt="URL preview"
+								className="max-h-40 rounded object-contain"
+								onError={() => setPreviewError(true)}
+							/>
+						</div>
+					)}
+					{preview && previewError && (
+						<p className="text-muted text-xs">Could not load an image from that URL.</p>
+					)}
+				</div>
+			</Modal>
+		</>
+	);
+}
+
 export function ImageDropzone({
 	preview,
 	onClear,
@@ -255,12 +350,12 @@ export function ImageDropzone({
 
 	if (src) {
 		return (
-			<div className="space-y-1.5">
-				<div className={cn('relative', frameClass && 'mx-auto max-w-[30rem]')}>
+			<div className={cn('grid items-stretch gap-1.5', onUrlChange && 'grid-cols-2')}>
+				<div className="relative min-w-0">
 					<button
 						type="button"
 						onClick={() => onPreview?.(src, label || 'Image preview')}
-						className="border-line block w-full cursor-pointer overflow-hidden rounded-md border-[0.1px] text-left"
+						className="border-line block h-full w-full cursor-pointer overflow-hidden rounded-md border-[0.1px] text-left"
 						aria-label={`Preview ${label || 'image'}`}
 					>
 						<img
@@ -285,12 +380,11 @@ export function ImageDropzone({
 					</button>
 				</div>
 				{onUrlChange && (
-					<input
-						type="url"
+					<ImageUrlButton
 						value={urlValue}
-						onChange={(e) => onUrlChange(e.target.value)}
-						placeholder="Or paste image URL"
-						className="border-line bg-surface text-fg focus:border-primary w-full rounded-md border px-2 py-1 text-[0.7rem] focus:outline-none"
+						onSave={onUrlChange}
+						onClear={() => onUrlChange('')}
+						className="min-h-16 h-full w-full"
 					/>
 				)}
 			</div>
@@ -299,11 +393,11 @@ export function ImageDropzone({
 
 	// Empty 3:2 dropzone: ~10% of filled height (30rem × 2/3 → 20rem → 2rem).
 	const emptyFrameClass = isLandscape32
-		? 'mx-auto h-8 w-full max-w-[30rem] flex-row gap-1.5'
+		? 'h-8 w-full flex-row gap-1.5'
 		: cn('w-full', compact ? 'h-12' : 'h-16', compact ? 'gap-0.5' : 'gap-1');
 
 	return (
-		<div className="space-y-1.5">
+		<div className={cn('grid items-stretch gap-1.5', onUrlChange && 'grid-cols-2')}>
 			<label
 				className={cn(
 					'border-line hover:border-primary/40 text-muted flex cursor-pointer items-center justify-center rounded-md border border-dashed text-xs transition',
@@ -315,12 +409,11 @@ export function ImageDropzone({
 				<span>{label}</span>
 			</label>
 			{onUrlChange && (
-				<input
-					type="url"
+				<ImageUrlButton
 					value={urlValue}
-					onChange={(e) => onUrlChange(e.target.value)}
-					placeholder="Or paste image URL"
-					className="border-line bg-surface text-fg focus:border-primary w-full rounded-md border px-2 py-1 text-[0.7rem] focus:outline-none"
+					onSave={onUrlChange}
+					onClear={() => onUrlChange('')}
+					className="h-full min-h-8 w-full"
 				/>
 			)}
 		</div>
@@ -363,13 +456,12 @@ export function ChoiceImageControl({
 					</button>
 				</div>
 				{onUrlChange && (
-					<input
-						type="url"
+					<ImageUrlButton
 						value={urlValue || ''}
-						onChange={(e) => onUrlChange(e.target.value)}
-						placeholder="URL"
-						className="border-line bg-surface text-fg focus:border-primary hidden w-24 rounded border px-1 py-0.5 text-[0.65rem] focus:outline-none sm:block"
-						title="Paste choice image URL"
+						onSave={onUrlChange}
+						onClear={() => onUrlChange('')}
+						title="Choice image URL"
+						className="h-7 w-7"
 					/>
 				)}
 			</div>

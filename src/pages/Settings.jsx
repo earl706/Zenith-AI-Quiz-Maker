@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Cloud, Cpu, LogOut, Settings as SettingsIcon, Shield } from 'lucide-react';
 
@@ -10,8 +10,18 @@ import { useAuthStore } from '../stores/authStore';
 import { useThemeStore } from '../stores/themeStore';
 import { MfaDisableSection, MfaSetupModal } from '../components/auth/MfaModals';
 import { PageHeader } from '../components/layout/PageHeader';
+import { SettingsPanel, SettingsTabBar, useSettingsTabs } from '../components/layout/SettingsTabs';
+import { StickyPageChrome } from '../components/layout/StickyPageChrome';
 import { ImageToDataSettingsPanel } from '../components/imageToData/ImageToDataSettingsPanel';
 import { Avatar, Badge, Button, Card, CardBody, CardHeader, Input } from '../components/ui';
+
+const SETTINGS_TABS = [
+	{ id: 'account', label: 'Account' },
+	{ id: 'security', label: 'Security' },
+	{ id: 'ai', label: 'AI' },
+	{ id: 'notifications', label: 'Notifications' },
+	{ id: 'image-ai', label: 'Image AI' }
+];
 
 export default function SettingsPage() {
 	const user = useAuthStore((s) => s.user);
@@ -22,6 +32,7 @@ export default function SettingsPage() {
 	const [newEmail, setNewEmail] = useState('');
 	const [ollamaMode, setOllamaMode] = useState(user?.ollama_mode || 'local');
 	const [ollamaApiKey, setOllamaApiKey] = useState('');
+	const { tabs, activeTab, setActiveTab } = useSettingsTabs({ tabs: SETTINGS_TABS });
 
 	const saveName = useMutation({
 		mutationFn: (body) => patch('/auth/me/', body),
@@ -62,200 +73,207 @@ export default function SettingsPage() {
 		}
 	});
 
-	useEffect(() => {
-		if (user?.ollama_mode) {
-			setOllamaMode(user.ollama_mode);
-		}
-	}, [user?.ollama_mode]);
-
 	if (!user) return null;
 
 	return (
 		<div>
-			<PageHeader
-				title="Settings"
-				icon={SettingsIcon}
-				description="Manage your account and preferences."
-			/>
+			<StickyPageChrome>
+				<PageHeader
+					title="Settings"
+					icon={SettingsIcon}
+					description="Manage your account and preferences."
+					className="mb-0"
+				/>
+				<SettingsTabBar tabs={tabs} active={activeTab} onChange={setActiveTab} />
+			</StickyPageChrome>
 
-			<div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-				<Card>
-					<CardHeader title="Account" />
-					<CardBody className="space-y-4">
-						<div className="flex items-center gap-3">
-							<Avatar name={user?.full_name || user?.email} src={user?.avatar_url} size={48} />
-							<div>
-								<p className="text-fg font-medium">{user?.full_name || 'Unnamed'}</p>
-								<p className="text-muted text-sm">{user?.email}</p>
+			<div className="mx-auto max-w-7xl pt-4">
+				<SettingsPanel id="account" active={activeTab}>
+					<Card>
+						<CardHeader title="Account" />
+						<CardBody className="space-y-4">
+							<div className="flex items-center gap-3">
+								<Avatar name={user?.full_name || user?.email} src={user?.avatar_url} size={48} />
+								<div>
+									<p className="text-fg font-medium">{user?.full_name || 'Unnamed'}</p>
+									<p className="text-muted text-sm">{user?.email}</p>
+								</div>
 							</div>
-						</div>
-						<Input
-							label="Full name"
-							defaultValue={user?.full_name}
-							onBlur={(e) =>
-								e.target.value !== user?.full_name && saveName.mutate({ full_name: e.target.value })
+							<Input
+								label="Full name"
+								defaultValue={user?.full_name}
+								onBlur={(e) =>
+									e.target.value !== user?.full_name && saveName.mutate({ full_name: e.target.value })
+								}
+							/>
+							<div className="space-y-2">
+								<Input
+									label="Email"
+									type="email"
+									value={newEmail}
+									onChange={(e) => setNewEmail(e.target.value)}
+									placeholder={user?.email}
+								/>
+								<Button
+									type="button"
+									variant="secondary"
+									className="w-full"
+									loading={changeEmail.isPending}
+									disabled={!newEmail || newEmail.toLowerCase() === user?.email?.toLowerCase()}
+									onClick={() => changeEmail.mutate(newEmail)}
+								>
+									Change email
+								</Button>
+								<p className="text-muted text-xs">
+									We will send a confirmation link to the new address before it becomes active.
+								</p>
+							</div>
+							<div>
+								<span className="text-fg mb-1.5 block text-sm font-medium">Theme</span>
+								<div className="flex gap-2">
+									{['light', 'dark'].map((t) => (
+										<button
+											key={t}
+											onClick={() => setTheme(t)}
+											className={`flex-1 cursor-pointer rounded-md border px-4 py-2 text-sm capitalize ${
+												theme === t ? 'border-primary text-primary' : 'border-line text-muted'
+											}`}
+										>
+											{t}
+										</button>
+									))}
+								</div>
+							</div>
+							<Button variant="danger" onClick={logout} className="w-full">
+								<LogOut size={16} /> Sign out
+							</Button>
+						</CardBody>
+					</Card>
+				</SettingsPanel>
+
+				<SettingsPanel id="security" active={activeTab}>
+					<Card>
+						<CardHeader
+							title="Two-factor authentication"
+							subtitle="Protect your account with an authenticator app"
+						/>
+						<CardBody className="space-y-4">
+							{user?.mfa_enabled ? (
+								<MfaDisableSection />
+							) : (
+								<Button onClick={() => setMfaSetupOpen(true)}>
+									<Shield size={16} /> Enable MFA
+								</Button>
+							)}
+						</CardBody>
+					</Card>
+				</SettingsPanel>
+
+				<SettingsPanel id="ai" active={activeTab}>
+					<Card>
+						<CardHeader
+							title="AI generation (Ollama)"
+							subtitle="Choose local Ollama or Ollama Cloud for Create Quiz AI"
+							action={
+								<Badge tone={ollamaMode === 'cloud' ? 'primary' : 'default'}>
+									{ollamaMode === 'cloud' ? 'Cloud' : 'Local'}
+								</Badge>
 							}
 						/>
-						<div className="space-y-2">
-							<Input
-								label="Email"
-								type="email"
-								value={newEmail}
-								onChange={(e) => setNewEmail(e.target.value)}
-								placeholder={user?.email}
-							/>
+						<CardBody className="space-y-4">
+							<div>
+								<span className="text-fg mb-1.5 block text-sm font-medium">Provider</span>
+								<div className="flex gap-2">
+									{[
+										{ id: 'local', label: 'Local', icon: Cpu },
+										{ id: 'cloud', label: 'Cloud API', icon: Cloud }
+									].map(({ id, label, icon: Icon }) => (
+										<button
+											key={id}
+											type="button"
+											onClick={() => setOllamaMode(id)}
+											className={cn(
+												'flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-sm transition',
+												ollamaMode === id
+													? 'border-primary text-primary bg-primary/5'
+													: 'border-line text-muted hover:border-primary/40'
+											)}
+										>
+											<Icon size={14} />
+											{label}
+										</button>
+									))}
+								</div>
+							</div>
+
+							{ollamaMode === 'cloud' && (
+								<div className="space-y-2">
+									<Input
+										label="Ollama Cloud API key"
+										type="password"
+										value={ollamaApiKey}
+										onChange={(e) => setOllamaApiKey(e.target.value)}
+										placeholder={
+											user?.ollama_api_key_set
+												? 'Leave blank to keep current key'
+												: 'Paste key from ollama.com/settings/keys'
+										}
+										autoComplete="off"
+									/>
+									{user?.ollama_api_key_set && (
+										<p className="text-muted text-xs">A key is saved on your account.</p>
+									)}
+									<p className="text-muted text-xs">
+										Create a key at{' '}
+										<a
+											href="https://ollama.com/settings/keys"
+											target="_blank"
+											rel="noreferrer"
+											className="text-primary hover:underline"
+										>
+											ollama.com/settings/keys
+										</a>
+										. The key is encrypted and never shown again after saving.
+									</p>
+								</div>
+							)}
+
+							{ollamaMode === 'local' && (
+								<p className="text-muted text-xs">
+									Uses the server&apos;s local Ollama instance (
+									<code className="text-fg">OLLAMA_BASE_URL</code>). Run Ollama on the machine hosting
+									the API and pull models with <code className="text-fg">ollama pull</code>.
+								</p>
+							)}
+
 							<Button
 								type="button"
 								variant="secondary"
-								className="w-full"
-								loading={changeEmail.isPending}
-								disabled={!newEmail || newEmail.toLowerCase() === user?.email?.toLowerCase()}
-								onClick={() => changeEmail.mutate(newEmail)}
-							>
-								Change email
-							</Button>
-							<p className="text-muted text-xs">
-								We will send a confirmation link to the new address before it becomes active.
-							</p>
-						</div>
-						<div>
-							<span className="text-fg mb-1.5 block text-sm font-medium">Theme</span>
-							<div className="flex gap-2">
-								{['light', 'dark'].map((t) => (
-									<button
-										key={t}
-										onClick={() => setTheme(t)}
-										className={`flex-1 cursor-pointer rounded-md border px-4 py-2 text-sm capitalize ${
-											theme === t ? 'border-primary text-primary' : 'border-line text-muted'
-										}`}
-									>
-										{t}
-									</button>
-								))}
-							</div>
-						</div>
-						<Button variant="danger" onClick={logout} className="w-full">
-							<LogOut size={16} /> Sign out
-						</Button>
-					</CardBody>
-				</Card>
-
-				<Card>
-					<CardHeader
-						title="Two-factor authentication"
-						subtitle="Protect your account with an authenticator app"
-					/>
-					<CardBody className="space-y-4">
-						{user?.mfa_enabled ? (
-							<MfaDisableSection />
-						) : (
-							<Button onClick={() => setMfaSetupOpen(true)}>
-								<Shield size={16} /> Enable MFA
-							</Button>
-						)}
-					</CardBody>
-				</Card>
-
-				<Card className="lg:col-span-2">
-					<CardHeader
-						title="AI generation (Ollama)"
-						subtitle="Choose local Ollama or Ollama Cloud for Create Quiz AI"
-						action={
-							<Badge tone={ollamaMode === 'cloud' ? 'primary' : 'default'}>
-								{ollamaMode === 'cloud' ? 'Cloud' : 'Local'}
-							</Badge>
-						}
-					/>
-					<CardBody className="space-y-4">
-						<div>
-							<span className="text-fg mb-1.5 block text-sm font-medium">Provider</span>
-							<div className="flex gap-2">
-								{[
-									{ id: 'local', label: 'Local', icon: Cpu },
-									{ id: 'cloud', label: 'Cloud API', icon: Cloud }
-								].map(({ id, label, icon: Icon }) => (
-									<button
-										key={id}
-										type="button"
-										onClick={() => setOllamaMode(id)}
-										className={cn(
-											'flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-sm transition',
-											ollamaMode === id
-												? 'border-primary text-primary bg-primary/5'
-												: 'border-line text-muted hover:border-primary/40'
-										)}
-									>
-										<Icon size={14} />
-										{label}
-									</button>
-								))}
-							</div>
-						</div>
-
-						{ollamaMode === 'cloud' && (
-							<div className="space-y-2">
-								<Input
-									label="Ollama Cloud API key"
-									type="password"
-									value={ollamaApiKey}
-									onChange={(e) => setOllamaApiKey(e.target.value)}
-									placeholder={
-										user?.ollama_api_key_set
-											? 'Leave blank to keep current key'
-											: 'Paste key from ollama.com/settings/keys'
+								className="w-full sm:w-auto"
+								loading={saveOllama.isPending}
+								onClick={() => {
+									const body = { ollama_mode: ollamaMode };
+									if (ollamaMode === 'cloud' && ollamaApiKey.trim()) {
+										body.ollama_api_key = ollamaApiKey.trim();
 									}
-									autoComplete="off"
-								/>
-								{user?.ollama_api_key_set && (
-									<p className="text-muted text-xs">A key is saved on your account.</p>
-								)}
-								<p className="text-muted text-xs">
-									Create a key at{' '}
-									<a
-										href="https://ollama.com/settings/keys"
-										target="_blank"
-										rel="noreferrer"
-										className="text-primary hover:underline"
-									>
-										ollama.com/settings/keys
-									</a>
-									. The key is encrypted and never shown again after saving.
-								</p>
-							</div>
-						)}
+									saveOllama.mutate(body);
+								}}
+							>
+								Save Ollama settings
+							</Button>
+						</CardBody>
+					</Card>
+				</SettingsPanel>
 
-						{ollamaMode === 'local' && (
-							<p className="text-muted text-xs">
-								Uses the server&apos;s local Ollama instance (
-								<code className="text-fg">OLLAMA_BASE_URL</code>). Run Ollama on the machine hosting
-								the API and pull models with <code className="text-fg">ollama pull</code>.
-							</p>
-						)}
+				<SettingsPanel id="notifications" active={activeTab}>
+					<NotificationPrefsCard />
+				</SettingsPanel>
 
-						<Button
-							type="button"
-							variant="secondary"
-							className="w-full sm:w-auto"
-							loading={saveOllama.isPending}
-							onClick={() => {
-								const body = { ollama_mode: ollamaMode };
-								if (ollamaMode === 'cloud' && ollamaApiKey.trim()) {
-									body.ollama_api_key = ollamaApiKey.trim();
-								}
-								saveOllama.mutate(body);
-							}}
-						>
-							Save Ollama settings
-						</Button>
-					</CardBody>
-				</Card>
-
-				<div className="lg:col-span-2">
+				<SettingsPanel id="image-ai" active={activeTab}>
 					<ImageToDataSettingsPanel />
-				</div>
-
-				<NotificationPrefsCard />
+				</SettingsPanel>
 			</div>
+
 			<MfaSetupModal open={mfaSetupOpen} onClose={() => setMfaSetupOpen(false)} />
 		</div>
 	);
@@ -279,7 +297,7 @@ function NotificationPrefsCard() {
 
 	if (isLoading || !prefs) {
 		return (
-			<Card className="lg:col-span-2">
+			<Card>
 				<CardHeader title="Study notifications" />
 				<CardBody>
 					<p className="text-muted text-sm">Loading…</p>
@@ -291,7 +309,7 @@ function NotificationPrefsCard() {
 	const toggle = (key) => save.mutate({ [key]: !prefs[key] });
 
 	return (
-		<Card className="lg:col-span-2">
+		<Card>
 			<CardHeader
 				title="Study notifications"
 				subtitle="Roadmap deadline and section-due alerts (on by default)"

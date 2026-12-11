@@ -1,11 +1,16 @@
 import { motion } from 'framer-motion';
 
-export function PageHeader({ title, description, actions, icon: Icon }) {
+import { cn } from '../../lib/format';
+
+export function PageHeader({ title, description, actions, icon: Icon, className }) {
 	return (
 		<motion.div
 			initial={{ opacity: 0, y: -6 }}
 			animate={{ opacity: 1, y: 0 }}
-			className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+			className={cn(
+				'mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between',
+				className
+			)}
 		>
 			<div className="flex items-center gap-3">
 				{Icon && (

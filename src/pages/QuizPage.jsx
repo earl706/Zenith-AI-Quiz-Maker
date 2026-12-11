@@ -36,6 +36,12 @@ import {
 	ProgressRing
 } from '../components/ui';
 import MathRenderer from '../components/quiz/MathRenderer';
+import {
+	QuestionFaces,
+	QUESTION_CARD_GROUP_CLASS,
+	QUESTION_CARD_HOVER_CLASS,
+	usePinnedQuestions
+} from '../components/quiz/QuestionReveal';
 import MergeQuizzesModal from '../components/quiz/MergeQuizzesModal';
 import CodeAnswerInput from '../components/quiz/CodeAnswerInput';
 import QuestionChessBoard from '../components/quiz/QuestionChessBoard';
@@ -56,6 +62,7 @@ import {
 	getChoiceData,
 	groupQuestionsByApiSection,
 	isCodeQuestion,
+	isIdentification,
 	isMathematical,
 	isSequence,
 	normalizeCodeSpec,
@@ -100,6 +107,7 @@ export default function QuizPage() {
 	const navigate = useNavigate();
 	const { launchAttempt, attemptModal } = useAttemptLauncher();
 	const [questionLayout, setQuestionLayout] = useQuestionDisplayLayout();
+	const { isAnswerVisible, cardProps } = usePinnedQuestions();
 	const [settingsOpen, setSettingsOpen] = useState(false);
 	const [roadmapOpen, setRoadmapOpen] = useState(false);
 	const [mergeOpen, setMergeOpen] = useState(false);
@@ -450,15 +458,37 @@ export default function QuizPage() {
 								const codeSolution =
 									codeSpec?.solution || (codeQuiz ? resolveCorrectAnswer(question) : '');
 
+								const hasHiddenContent =
+									codeQuiz ||
+									isSequence(question.question_type) ||
+									isIdentification(question.question_type);
+
 								return (
-									<Card key={question.id ?? index} className="overflow-hidden">
+									<Card
+										key={question.id ?? index}
+										{...cardProps(question.id ?? index)}
+										className={cn(
+											QUESTION_CARD_GROUP_CLASS,
+											QUESTION_CARD_HOVER_CLASS,
+											'overflow-hidden'
+										)}
+									>
 										<div className="border-line flex items-center justify-between gap-3 border-b px-5 py-3">
 											<span className="text-muted text-xs font-medium tracking-wide uppercase">
 												Question {questionNumber}
 											</span>
-											<Badge tone="neutral">{questionTypeLabel(question.question_type)}</Badge>
+											<div className="flex items-center gap-1.5">
+												<Badge tone="neutral">{questionTypeLabel(question.question_type)}</Badge>
+												{hasHiddenContent && (
+													<span className="text-muted text-[0.65rem]">hover for answer</span>
+												)}
+											</div>
 										</div>
 										<CardBody className="space-y-4 p-5">
+											<QuestionFaces
+												showAnswer={isAnswerVisible(question.id ?? index)}
+												questionFace={
+													<div className="space-y-4">
 											<QuestionTitle
 												text={question.question}
 												mathematical={math}
@@ -480,10 +510,12 @@ export default function QuizPage() {
 												</div>
 											)}
 
-											{codeQuiz ? (
+											{codeQuiz && (
 												<CodeAnswerInput question={question} value={codeSolution} readOnly />
-											) : (
+											)}
+											{!codeQuiz &&
 												!isSequence(question.question_type) &&
+												!isIdentification(question.question_type) &&
 												choices.length > 0 && (
 													<div
 														className={
@@ -531,8 +563,24 @@ export default function QuizPage() {
 															);
 														})}
 													</div>
-												)
-											)}
+												)}
+
+													</div>
+												}
+												answerFace={
+													<div className="space-y-4" data-question-face="answer">
+												{isIdentification(question.question_type) && (
+													<div className="border-line bg-surface-2 rounded-md px-3 py-2">
+														<p className="text-muted mb-1 text-[0.65rem] font-medium tracking-wider uppercase">
+															Correct answer
+														</p>
+														{math ? (
+															<MathRenderer expression={resolveCorrectAnswer(question)} displayMode />
+														) : (
+															<p className="text-fg text-sm">{resolveCorrectAnswer(question)}</p>
+														)}
+													</div>
+												)}
 
 											{isSequence(question.question_type) &&
 												Array.isArray(question.sequence_items) &&
@@ -562,6 +610,9 @@ export default function QuizPage() {
 														))}
 													</ol>
 												)}
+													</div>
+												}
+											/>
 										</CardBody>
 									</Card>
 								);
