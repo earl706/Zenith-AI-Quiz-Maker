@@ -8,6 +8,7 @@ import { resolveQuestionImageSrc, resolveQuizImageSrc } from '../../lib/quizImag
 import { Button, Card, CardBody, LoadingScreen, ProgressBar } from '../ui';
 import ChessPuzzleAnswerInput from './ChessPuzzleAnswerInput';
 import CodeAnswerInput from './CodeAnswerInput';
+import DiagramAnswerInput from './DiagramAnswerInput';
 import IdentificationAnswerInput from './IdentificationAnswerInput';
 import MathRenderer from './MathRenderer';
 import QuestionChessBoard from './QuestionChessBoard';
@@ -20,6 +21,8 @@ import {
 	getChoiceData,
 	isChessPuzzleQuestion,
 	isCodeQuestion,
+	isDiagramQuestion,
+	diagramAnswered,
 	isIdentification,
 	isMathematical,
 	isSequence,
@@ -43,6 +46,7 @@ export default function FlashcardAttempt({
 	onIdentificationChange,
 	onSequenceChange,
 	onChessMovesChange,
+	onDiagramCodeChange,
 	onSubmit,
 	submitting,
 	answerSuggestionsEnabled = false,
@@ -80,6 +84,7 @@ export default function FlashcardAttempt({
 	const sequence = currentQuestion ? isSequence(currentQuestion.question_type) : false;
 	const chessPuzzle = currentQuestion ? isChessPuzzleQuestion(currentQuestion) : false;
 	const codeQuiz = currentQuestion ? isCodeQuestion(currentQuestion) : false;
+	const diagramQuiz = currentQuestion ? isDiagramQuestion(currentQuestion) : false;
 	const displayItems = useMemo(() => {
 		if (!currentQuestion || !sequence) return [];
 		const items = currentQuestion.sequence_items || [];
@@ -89,9 +94,11 @@ export default function FlashcardAttempt({
 	}, [currentQuestion?.id]);
 	const hasAnswer = chessPuzzle
 		? chessPuzzleAnswered(currentQuestion, answer)
-		: codeQuiz
-			? codeQuestionAnswered(currentQuestion, answer)
-			: sequence
+		: diagramQuiz
+			? diagramAnswered(currentQuestion, answer)
+			: codeQuiz
+				? codeQuestionAnswered(currentQuestion, answer)
+				: sequence
 				? sequenceQuestionAnswered(currentQuestion, answer)
 				: String(answer?.userAnswer ?? '').trim() !== '';
 
@@ -268,6 +275,8 @@ export default function FlashcardAttempt({
 			if (!sequenceQuestionAnswered(currentQuestion, snapshot)) return;
 		} else if (chessPuzzle) {
 			if (!chessPuzzleAnswered(currentQuestion, snapshot)) return;
+		} else if (diagramQuiz) {
+			if (!diagramAnswered(currentQuestion, snapshot)) return;
 		} else if (codeQuiz) {
 			if (!codeQuestionAnswered(currentQuestion, snapshot)) return;
 		} else if (!String(snapshot?.userAnswer ?? '').trim()) {
@@ -287,7 +296,7 @@ export default function FlashcardAttempt({
 
 	useEffect(() => {
 		codeCheckRef.current = () => {
-			if (!codeQuiz) return false;
+			if (!codeQuiz && !diagramQuiz) return false;
 			revealIdentification();
 			return true;
 		};
@@ -523,6 +532,31 @@ export default function FlashcardAttempt({
 									onChange={(text) => onIdentificationChange?.(currentQuestion.id, text)}
 								/>
 							</>
+						) : diagramQuiz ? (
+							<>
+								<QuestionTitle
+									text={currentQuestion.question}
+									mathematical={false}
+									className="text-2xl"
+								/>
+								{resolveQuestionImageSrc(currentQuestion) && (
+									<div className="flex w-full justify-center">
+										<img
+											src={resolveQuestionImageSrc(currentQuestion)}
+											alt=""
+											className="h-auto max-h-48 w-full max-w-md object-contain"
+										/>
+									</div>
+								)}
+								<DiagramAnswerInput
+									question={currentQuestion}
+									answer={answer}
+									onDiagramCodeChange={onDiagramCodeChange}
+									disabled={revealed || locked}
+									revealed={revealed}
+									autoFocus={!revealed && !locked}
+								/>
+							</>
 						) : sequence ? (
 							<SequenceAnswerInput
 								question={currentQuestion}
@@ -639,7 +673,8 @@ export default function FlashcardAttempt({
 						{(isIdentification(currentQuestion.question_type) ||
 							sequence ||
 							chessPuzzle ||
-							codeQuiz) &&
+							codeQuiz ||
+							diagramQuiz) &&
 							!revealed &&
 							!locked && (
 								<Button

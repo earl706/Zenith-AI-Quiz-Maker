@@ -7,13 +7,19 @@ import MathRenderer from './MathRenderer';
 import {
 	isChessPuzzleQuestion,
 	isCodeQuestion,
+	isDiagramQuestion,
 	isMathematical,
 	resolveCorrectAnswer,
 	chessPuzzleCredit,
-	codeQuestionCredit
+	codeQuestionCredit,
+	diagramCredit,
+	diagramDiffForAnswer,
+	formatScore
 } from './quizHelpers';
 import { formatUciList } from '../../lib/chessHelpers';
 import CodeAnswerInput from './CodeAnswerInput';
+import DiagramPreview from './DiagramPreview';
+import { normalizeDiagramSpec } from '../../lib/diagramHelpers';
 
 function ContentBlock({ label, value, mathematical = false }) {
 	if (!String(value || '').trim()) return null;
@@ -112,7 +118,9 @@ export default function QuestionStudyFeedback({ question, answer, showSolution =
 	const sequence = String(question?.question_type || '').startsWith('SEQ');
 	const chessPuzzle = isChessPuzzleQuestion(question);
 	const codeQuiz = isCodeQuestion(question);
+	const diagramQuiz = isDiagramQuestion(question);
 	const selected = String(answer?.userAnswer ?? '').trim();
+	const diagramCode = String(answer?.userDiagramCode || '');
 	const correctAnswer = String(answer?.correctAnswer ?? '').trim()
 		? String(answer.correctAnswer).trim()
 		: String(resolveCorrectAnswer(question) ?? '').trim();
@@ -121,15 +129,19 @@ export default function QuestionStudyFeedback({ question, answer, showSolution =
 		showSolution &&
 		((chessPuzzle && !hasChessInput) ||
 			(codeQuiz && !selected) ||
+			(diagramQuiz && !diagramCode.trim()) ||
 			(sequence && !selected) ||
-			(!chessPuzzle && !codeQuiz && !sequence && !selected));
-	if (!sequence && !chessPuzzle && !codeQuiz && !selected && !showSolution) return null;
+			(!chessPuzzle && !codeQuiz && !diagramQuiz && !sequence && !selected));
+	if (!sequence && !chessPuzzle && !codeQuiz && !diagramQuiz && !selected && !showSolution)
+		return null;
 	const math = isMathematical(question?.question_type);
 	const correct = chessPuzzle
 		? chessPuzzleCredit(question, answer) === 1
-		: codeQuiz
-			? codeQuestionCredit(question, answer) === 1
-			: sequence
+		: diagramQuiz
+			? diagramCredit(question, answer) === 1
+			: codeQuiz
+				? codeQuestionCredit(question, answer) === 1
+				: sequence
 				? false
 				: answersEqual(correctAnswer, selected, {
 						mathematical: math,
@@ -174,6 +186,75 @@ export default function QuestionStudyFeedback({ question, answer, showSolution =
 						<span className="text-fg font-mono">{formatUciList(answer.userChessMoves)}</span>
 					</p>
 				)}
+			</div>
+		);
+	}
+	if (diagramQuiz) {
+		const spec = normalizeDiagramSpec(question?.diagram_spec || question?.diagramSpec);
+		const expectedCode = spec?.expected_code || '';
+		const credit = diagramCredit(question, answer);
+		const diff = diagramDiffForAnswer(question, answer);
+		const diffLines = [
+			...diff.missingNodes.map((label) => `Missing node: ${label}`),
+			...diff.missingEdges.map((edge) => `Missing connection: ${edge}`),
+			...diff.extraEdges.map((edge) => `Extra connection: ${edge}`)
+		];
+		if (unansweredPeek) {
+			return (
+				<div className="border-line bg-surface-2 w-full space-y-3 rounded-md border p-4 text-left">
+					{expectedCode && (
+						<div>
+							<p className="text-muted mb-1 text-[0.7rem] font-semibold tracking-wide uppercase">
+								Expected diagram
+							</p>
+							<DiagramPreview code={expectedCode} />
+						</div>
+					)}
+					<StudyNotes question={question} bordered={!!expectedCode} />
+				</div>
+			);
+		}
+		return (
+			<div
+				className={cn(
+					'w-full space-y-3 rounded-md border p-4 text-left',
+					credit === 1
+						? 'border-success/25 bg-success/5'
+						: credit > 0
+							? 'border-warning/30 bg-warning/5'
+							: 'border-danger/25 bg-danger/5'
+				)}
+			>
+				<div
+					className={cn(
+						'flex items-center gap-2 text-sm font-semibold',
+						credit === 1 ? 'text-success' : credit > 0 ? 'text-warning' : 'text-danger'
+					)}
+				>
+					{credit === 1 ? <CheckCircle2 size={16} aria-hidden /> : <XCircle size={16} aria-hidden />}
+					{credit === 1
+						? 'Correct'
+						: credit > 0
+							? `Partial credit: ${formatScore(credit)}`
+							: 'Review this diagram'}
+				</div>
+				<DiagramPreview code={diagramCode} />
+				{diffLines.length > 0 && (
+					<ul className="text-muted list-inside list-disc space-y-1 text-sm">
+						{diffLines.map((line, i) => (
+							<li key={`${i}-${line}`}>{line}</li>
+						))}
+					</ul>
+				)}
+				{credit < 1 && expectedCode && (
+					<div>
+						<p className="text-muted mb-1 text-[0.7rem] font-semibold tracking-wide uppercase">
+							Expected diagram
+						</p>
+						<DiagramPreview code={expectedCode} />
+					</div>
+				)}
+				<StudyNotes question={question} bordered />
 			</div>
 		);
 	}

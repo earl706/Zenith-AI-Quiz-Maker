@@ -88,6 +88,8 @@ function questionTypeHint(question) {
 	if (question?.question_type) return question.question_type;
 	if (question?.chess_puzzle || question?.chessPuzzle) return 'CHS-PUZ';
 	if (question?.code_quiz || question?.codeQuiz) return 'COD';
+	if (question?.diagram_quiz || question?.diagramQuiz || question?.diagram_spec?.expected_code)
+		return 'DIA-FULL';
 	if (question?.mathematical) return question?.identification ? 'IDE-COM' : 'MUL-COM';
 	if (question?.identification) return 'IDE';
 	return '';
@@ -195,6 +197,24 @@ export function buildTemplateStyleQuizJson(quiz, questions, options = {}) {
 			row.code_spec = {
 				language: codeSpec.language || 'plaintext',
 				solution: String(codeSpec.solution)
+			};
+		}
+
+		const diagramSpec = q.diagram_spec || q.diagramSpec;
+		if (
+			diagramSpec &&
+			(String(diagramSpec.expected_code || '').trim() ||
+				(diagramSpec.expected_graph?.nodes || []).length > 0)
+		) {
+			row.diagram_spec = {
+				format: diagramSpec.format || 'auto',
+				starter_code: diagramSpec.starter_code || '',
+				expected_code: diagramSpec.expected_code || '',
+				expected_graph: diagramSpec.expected_graph || {
+					format: 'unknown',
+					nodes: [],
+					edges: []
+				}
 			};
 		}
 

@@ -14,6 +14,7 @@ import {
 	Plus,
 	Sigma,
 	Swords,
+	Workflow,
 	Type,
 	X
 } from 'lucide-react';
@@ -109,7 +110,7 @@ export function QuestionTypeFlagToggles({ question, onToggle, onToggleImages }) 
 				label="Math"
 				icon={Sigma}
 				onClick={() => onToggle('mathematical', !question.mathematical)}
-				disabled={!!question.codeQuiz}
+				disabled={!!question.codeQuiz || !!question.diagramQuiz}
 			/>
 			<IconToggleButton
 				active={!!question.chessPuzzle}
@@ -124,12 +125,18 @@ export function QuestionTypeFlagToggles({ question, onToggle, onToggleImages }) 
 				onClick={() => onToggle('codeQuiz', !question.codeQuiz)}
 			/>
 			<IconToggleButton
+				active={!!question.diagramQuiz}
+				label="Diagram"
+				icon={Workflow}
+				onClick={() => onToggle('diagramQuiz', !question.diagramQuiz)}
+			/>
+			<IconToggleButton
 				active={!!question.sequence}
 				label="Sequence"
 				icon={ListOrdered}
 				onClick={() => onToggle('sequence', !question.sequence)}
 			/>
-			{!question.sequence && !question.chessPuzzle && !question.codeQuiz && (
+			{!question.sequence && !question.chessPuzzle && !question.codeQuiz && !question.diagramQuiz && (
 				<IconToggleButton
 					active={!!question.identification}
 					label="Identification"
@@ -141,7 +148,8 @@ export function QuestionTypeFlagToggles({ question, onToggle, onToggleImages }) 
 				!question.mathematical &&
 				!question.sequence &&
 				!question.chessPuzzle &&
-				!question.codeQuiz && (
+				!question.codeQuiz &&
+				!question.diagramQuiz && (
 					<IconToggleButton
 						active={!!question.showChoiceImages}
 						label="Choice images"

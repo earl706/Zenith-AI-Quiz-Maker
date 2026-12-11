@@ -43,6 +43,7 @@ import {
 import SequenceItemEditor from '../components/quiz/SequenceItemEditor';
 import WrappingTextInput from '../components/quiz/WrappingTextInput';
 import ChessSpecEditor from '../components/quiz/ChessSpecEditor';
+import DiagramSpecEditor from '../components/quiz/DiagramSpecEditor';
 import CodeSpecEditor from '../components/quiz/CodeSpecEditor';
 import {
 	canUseSectionQuestionLayout,
@@ -56,6 +57,7 @@ import {
 	authoringSequenceFields,
 	authoringChessFields,
 	authoringCodeFields,
+	authoringDiagramFields,
 	defaultSequenceItems,
 	duplicateAuthoringQuestion,
 	questionsGroupedBySection,
@@ -120,6 +122,13 @@ function getDefaultQuestion(id, randomChoices = false, sectionKey = null) {
 		chessSpec: { fen: '', orientation: 'white', solution_uci: [], arrows: [] },
 		codeQuiz: false,
 		codeSpec: { language: 'plaintext', solution: '' },
+		diagramQuiz: false,
+		diagramSpec: {
+			format: 'auto',
+			starter_code: '',
+			expected_code: '',
+			expected_graph: { format: 'unknown', nodes: [], edges: [] }
+		},
 		randomChoices,
 		hasChoiceImages: false,
 		showChoiceImages: false,
@@ -164,6 +173,7 @@ export default function EditQuizPage() {
 	const [settingsOpen, setSettingsOpen] = useState(false);
 	const [reviseOpen, setReviseOpen] = useState(false);
 	const [jsonView, setJsonView] = useState(false);
+	const [expandAll, setExpandAll] = useState(false);
 
 	const getDraft = useCallback(
 		() => ({
@@ -345,6 +355,7 @@ export default function EditQuizPage() {
 						...authoringSequenceFields(question, flags),
 						...authoringChessFields(question, flags),
 						...authoringCodeFields(question, flags),
+						...authoringDiagramFields(question, flags),
 						randomChoices: !!question.random_choices,
 						hasChoiceImages,
 						showChoiceImages: hasChoiceImages,
@@ -382,6 +393,7 @@ export default function EditQuizPage() {
 				if (field === 'chessPuzzle' && value === true) {
 					next.sequence = false;
 					next.codeQuiz = false;
+					next.diagramQuiz = false;
 					next.identification = false;
 					next.showChoiceImages = false;
 					next.hasChoiceImages = false;
@@ -389,6 +401,16 @@ export default function EditQuizPage() {
 				if (field === 'codeQuiz' && value === true) {
 					next.sequence = false;
 					next.chessPuzzle = false;
+					next.diagramQuiz = false;
+					next.identification = false;
+					next.mathematical = false;
+					next.showChoiceImages = false;
+					next.hasChoiceImages = false;
+				}
+				if (field === 'diagramQuiz' && value === true) {
+					next.sequence = false;
+					next.chessPuzzle = false;
+					next.codeQuiz = false;
 					next.identification = false;
 					next.mathematical = false;
 					next.showChoiceImages = false;
@@ -397,6 +419,7 @@ export default function EditQuizPage() {
 				if (field === 'sequence' && value === true) {
 					next.chessPuzzle = false;
 					next.codeQuiz = false;
+					next.diagramQuiz = false;
 					next.identification = false;
 					next.showChoiceImages = false;
 					next.hasChoiceImages = false;
@@ -418,9 +441,11 @@ export default function EditQuizPage() {
 					next.sequence = false;
 					next.chessPuzzle = false;
 					next.codeQuiz = false;
+					next.diagramQuiz = false;
 				}
 				if ((field === 'identification' || field === 'mathematical') && value === true) {
 					next.codeQuiz = false;
+					next.diagramQuiz = false;
 					next.showChoiceImages = false;
 					next.hasChoiceImages = false;
 					next.choiceImages = q.choiceImages.map(() => null);
@@ -826,12 +851,26 @@ export default function EditQuizPage() {
 						question_type: questionTypeFromFlags(question),
 						order: qi,
 						choices_array:
-							question.sequence || question.chessPuzzle || question.codeQuiz ? [] : choices,
+							question.sequence || question.chessPuzzle || question.codeQuiz || question.diagramQuiz
+								? []
+								: choices,
 						choice_images:
-							question.sequence || question.chessPuzzle || question.codeQuiz ? [] : choiceImages,
+							question.sequence || question.chessPuzzle || question.codeQuiz || question.diagramQuiz
+								? []
+								: choiceImages,
 						choice_image_urls:
-							question.sequence || question.chessPuzzle || question.codeQuiz ? [] : choiceImageUrls,
-						correct_answer: question.chessPuzzle
+							question.sequence || question.chessPuzzle || question.codeQuiz || question.diagramQuiz
+								? []
+								: choiceImageUrls,
+						correct_answer: question.diagramQuiz
+							? (
+									question.diagramSpec?.expected_graph?.nodes || []
+								)
+									.map((n) => n.label || n.id)
+									.join(' | ') ||
+								question.diagramSpec?.expected_code ||
+								''
+							: question.chessPuzzle
 							? (question.chessSpec?.solution_uci || []).join(' | ')
 							: question.codeQuiz
 								? question.codeSpec?.solution || ''
@@ -865,6 +904,19 @@ export default function EditQuizPage() {
 								? {
 										language: question.codeSpec?.language || 'plaintext',
 										solution: question.codeSpec?.solution || ''
+									}
+								: null,
+						diagram_spec:
+							question.diagramQuiz || question.diagramSpec?.expected_code
+								? {
+										format: question.diagramSpec?.format || 'auto',
+										starter_code: question.diagramSpec?.starter_code || '',
+										expected_code: question.diagramSpec?.expected_code || '',
+										expected_graph: question.diagramSpec?.expected_graph || {
+											format: 'unknown',
+											nodes: [],
+											edges: []
+										}
 									}
 								: null,
 						has_choice_images: hasChoiceImages,
@@ -1000,6 +1052,11 @@ export default function EditQuizPage() {
 						<ToggleChip active={jsonView} onClick={() => setJsonView(true)}>
 							JSON
 						</ToggleChip>
+						{!jsonView && (
+							<ToggleChip active={expandAll} onClick={() => setExpandAll((v) => !v)}>
+								{expandAll ? 'Collapse all' : 'Expand all'}
+							</ToggleChip>
+						)}
 					</div>
 					{!jsonView && sectionLayoutAvailable && (
 						<QuestionDisplayLayoutToggle
@@ -1097,7 +1154,9 @@ export default function EditQuizPage() {
 										const index = authoringQuestions.findIndex((q) => q.id === question.id);
 										const reviewMeta = aiProposal.metaFor(question.id);
 										const isRemoved = question._reviewKind === 'removed';
-										const answerSummary = question.codeQuiz
+										const answerSummary = question.diagramQuiz
+											? 'Diagram code answer'
+											: question.codeQuiz
 											? 'Code answer'
 											: question.sequence
 												? `${question.sequenceItems?.length || 0} sequence items`
@@ -1108,6 +1167,7 @@ export default function EditQuizPage() {
 														: `${question.choices?.length || 0} choices`;
 										return (
 											<Card
+												key={question.id}
 												id={questionAuthoringCardId(question.id)}
 												{...cardProps(question.id)}
 												className={cn(
@@ -1229,6 +1289,7 @@ export default function EditQuizPage() {
 														/>
 													)}
 													<QuestionFaces
+														showBoth={expandAll}
 														showAnswer={reviewing || isAnswerVisible(question.id)}
 														questionFace={
 															<p className="text-muted text-xs">
@@ -1257,6 +1318,15 @@ export default function EditQuizPage() {
 																		value={question.codeSpec}
 																		onChange={(spec) =>
 																			handleInputChange(question.id, 'codeSpec', spec)
+																		}
+																	/>
+															)}
+
+															{question.diagramQuiz && (
+																	<DiagramSpecEditor
+																		value={question.diagramSpec}
+																		onChange={(spec) =>
+																			handleInputChange(question.id, 'diagramSpec', spec)
 																		}
 																	/>
 															)}
@@ -1324,6 +1394,12 @@ export default function EditQuizPage() {
 																			Author the expected solution in the editor above. Attempts use
 																			the same editor; grading is text-to-text after stripping
 																			comments and blanks.
+																		</p>
+																) : question.diagramQuiz ? (
+																		<p className="text-muted text-xs">
+																			Author the expected diagram in the editor above and preview it
+																			live. Attempts start from your starter code (or blank) and
+																			grade parsed nodes/connections with partial credit.
 																		</p>
 																) : question.mathematical ? (
 																	isMcqQuestion(question) ? (

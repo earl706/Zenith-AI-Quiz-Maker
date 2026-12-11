@@ -20,6 +20,18 @@ import {
 	normalizeCodeSpec
 } from '../../lib/codeHelpers';
 import { formatCodeStyle } from '../../lib/codeAnswersEqual';
+import {
+	DIA_FULL_TYPE,
+	diagramAnswered,
+	diagramCredit,
+	diagramDiffForAnswer,
+	diagramGraphSummary,
+	emptyDiagramSpec,
+	expectedDiagramGraph,
+	isDiagramFullType,
+	isDiagramQuestion,
+	normalizeDiagramSpec
+} from '../../lib/diagramHelpers';
 
 export {
 	chessPuzzleAnswered,
@@ -38,7 +50,13 @@ export {
 	isCodeQuestion,
 	isCodeType,
 	normalizeCodeSpec,
-	formatCodeStyle
+	formatCodeStyle,
+	DIA_FULL_TYPE,
+	diagramAnswered,
+	diagramCredit,
+	diagramDiffForAnswer,
+	isDiagramFullType,
+	isDiagramQuestion
 };
 
 const MATH_TYPES = new Set([
@@ -88,7 +106,8 @@ const QUESTION_TYPE_LABELS = {
 	'SEQ-GAP-COM': 'Sequence · gap fill · math',
 	'SEQ-NXT-COM': 'Sequence · next step · math',
 	'CHS-PUZ': 'Chess puzzle',
-	COD: 'Code'
+	COD: 'Code',
+	'DIA-FULL': 'Diagram · build by code'
 };
 
 export const SEQUENCE_ITEM_MIN = 2;
@@ -195,6 +214,9 @@ export function getChoiceData(choice) {
 export function resolveCorrectAnswer(question) {
 	const stored = String(question?.correct_answer ?? '').trim();
 	if (stored) return String(question.correct_answer);
+	if (isDiagramQuestion(question)) {
+		return diagramGraphSummary(expectedDiagramGraph(question));
+	}
 	if (isSequence(question?.question_type)) {
 		const blanks = sequenceBlanks(question?.sequence_items);
 		return blanks
@@ -249,10 +271,12 @@ export function questionTypeFromFlags({
 	sequence,
 	sequenceMode,
 	chessPuzzle,
-	codeQuiz
+	codeQuiz,
+	diagramQuiz
 }) {
 	if (chessPuzzle) return CHESS_PUZZLE_TYPE;
 	if (codeQuiz) return CODE_QUESTION_TYPE;
+	if (diagramQuiz) return DIA_FULL_TYPE;
 	if (sequence) {
 		const mode =
 			sequenceMode === 'full' ? 'SEQ-FUL' : sequenceMode === 'next' ? 'SEQ-NXT' : 'SEQ-GAP';
@@ -271,6 +295,7 @@ export function flagsFromQuestionType(questionType) {
 		sequence,
 		chessPuzzle: isChessPuzzle(t),
 		codeQuiz: isCodeType(t),
+		diagramQuiz: isDiagramFullType(t),
 		sequenceMode: sequenceModeFromType(t)
 	};
 }
@@ -338,6 +363,9 @@ export function duplicateAuthoringQuestion(question) {
 		sequenceItems,
 		chessSpec: question.chessSpec ? { ...question.chessSpec } : emptyChessSpec(),
 		codeSpec: question.codeSpec ? { ...question.codeSpec } : emptyCodeSpec(),
+		diagramSpec: question.diagramSpec
+			? JSON.parse(JSON.stringify(question.diagramSpec))
+			: emptyDiagramSpec(),
 		_jsonId: undefined,
 		_jsonIndex: undefined,
 		_reviewKind: undefined,
@@ -394,6 +422,21 @@ export function authoringCodeFields(raw, flags = {}) {
 	return {
 		codeQuiz,
 		codeSpec: spec || emptyCodeSpec()
+	};
+}
+
+export function authoringDiagramFields(raw, flags = {}) {
+	const spec = normalizeDiagramSpec(raw?.diagram_spec || raw?.diagramSpec);
+	const diagramQuiz = !!(
+		flags.diagramQuiz ||
+		raw?.diagramQuiz ||
+		isDiagramFullType(raw?.question_type) ||
+		Boolean(spec?.expected_code?.trim()) ||
+		(spec?.expected_graph?.nodes?.length ?? 0) > 0
+	);
+	return {
+		diagramQuiz,
+		diagramSpec: spec || emptyDiagramSpec()
 	};
 }
 
@@ -810,7 +853,8 @@ export function buildAnswerRecords(questions) {
 		questionType: q.question_type,
 		userAnswer: '',
 		userSequence: [],
-		userChessMoves: []
+		userChessMoves: [],
+		userDiagramCode: ''
 	}));
 }
 
@@ -845,7 +889,8 @@ export function serializeAnswersForSubmit(answers) {
 			id: row?.id,
 			userAnswer: row?.userAnswer ?? '',
 			userSequence,
-			userChessMoves
+			userChessMoves,
+			userDiagramCode: typeof row?.userDiagramCode === 'string' ? row.userDiagramCode : ''
 		};
 	});
 }
@@ -964,6 +1009,9 @@ export function isAttemptAnswerFullyCorrect(question, answer) {
 	if (isCodeQuestion(question)) {
 		return codeQuestionCredit(question, answer) === 1;
 	}
+	if (isDiagramQuestion(question)) {
+		return diagramCredit(question, answer) === 1;
+	}
 	if (isSequence(question.question_type)) {
 		return sequenceSlotCredit(question, answer) === 1;
 	}
@@ -993,6 +1041,7 @@ export function countAnswered(answers, questions = []) {
 		const q = byId.get(a.id);
 		if (q && isChessPuzzleQuestion(q)) return chessPuzzleAnswered(q, a);
 		if (q && isCodeQuestion(q)) return codeQuestionAnswered(q, a);
+		if (q && isDiagramQuestion(q)) return diagramAnswered(q, a);
 		if (q && isSequence(q.question_type)) return sequenceQuestionAnswered(q, a);
 		return String(a.userAnswer ?? '').trim() !== '';
 	}).length;

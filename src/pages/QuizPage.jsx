@@ -44,6 +44,9 @@ import {
 } from '../components/quiz/QuestionReveal';
 import MergeQuizzesModal from '../components/quiz/MergeQuizzesModal';
 import CodeAnswerInput from '../components/quiz/CodeAnswerInput';
+import DiagramPreview from '../components/quiz/DiagramPreview';
+import { normalizeDiagramSpec } from '../lib/diagramHelpers';
+import { ToggleChip } from '../components/quiz/quizAuthoringUi';
 import QuestionChessBoard from '../components/quiz/QuestionChessBoard';
 import QuestionTitle from '../components/quiz/QuestionTitle';
 import { PersistedQuizSettingsModal } from '../components/quiz/QuizSettingsModal';
@@ -62,6 +65,7 @@ import {
 	getChoiceData,
 	groupQuestionsByApiSection,
 	isCodeQuestion,
+	isDiagramQuestion,
 	isIdentification,
 	isMathematical,
 	isSequence,
@@ -112,6 +116,7 @@ export default function QuizPage() {
 	const [roadmapOpen, setRoadmapOpen] = useState(false);
 	const [mergeOpen, setMergeOpen] = useState(false);
 	const [attemptsPage, setAttemptsPage] = useState(1);
+	const [expandAll, setExpandAll] = useState(false);
 
 	const { data, isLoading, isError, refetch } = useQuery({
 		queryKey: ['quizzes', 'summary', id],
@@ -422,7 +427,12 @@ export default function QuizPage() {
 
 			<div className="flex flex-col gap-8 lg:flex-row lg:items-start">
 				<section className="min-w-0 flex-1">
-					<h2 className="text-fg mb-4 text-lg font-bold tracking-tight">Questions</h2>
+					<div className="mb-4 flex items-center justify-between gap-2">
+						<h2 className="text-fg text-lg font-bold tracking-tight">Questions</h2>
+						<ToggleChip active={expandAll} onClick={() => setExpandAll((v) => !v)}>
+							{expandAll ? 'Collapse all' : 'Expand all'}
+						</ToggleChip>
+					</div>
 
 					{questions.length === 0 ? (
 						<Card className="p-8 text-center">
@@ -454,12 +464,17 @@ export default function QuizPage() {
 								const choices = Array.isArray(question.choices) ? question.choices : [];
 								const math = isMathematical(question.question_type);
 								const codeQuiz = isCodeQuestion(question);
+								const diagramQuiz = isDiagramQuestion(question);
+								const diagramSpec = normalizeDiagramSpec(
+									question.diagram_spec || question.diagramSpec
+								);
 								const codeSpec = normalizeCodeSpec(question.code_spec || question.codeSpec);
 								const codeSolution =
 									codeSpec?.solution || (codeQuiz ? resolveCorrectAnswer(question) : '');
 
 								const hasHiddenContent =
 									codeQuiz ||
+									diagramQuiz ||
 									isSequence(question.question_type) ||
 									isIdentification(question.question_type);
 
@@ -479,13 +494,14 @@ export default function QuizPage() {
 											</span>
 											<div className="flex items-center gap-1.5">
 												<Badge tone="neutral">{questionTypeLabel(question.question_type)}</Badge>
-												{hasHiddenContent && (
+												{hasHiddenContent && !expandAll && (
 													<span className="text-muted text-[0.65rem]">hover for answer</span>
 												)}
 											</div>
 										</div>
 										<CardBody className="space-y-4 p-5">
 											<QuestionFaces
+												showBoth={expandAll}
 												showAnswer={isAnswerVisible(question.id ?? index)}
 												questionFace={
 													<div className="space-y-4">
@@ -495,7 +511,9 @@ export default function QuizPage() {
 												className="min-w-0 pt-5 text-base"
 											/>
 
-											{!codeQuiz && <QuestionChessBoard question={question} />}
+											{!codeQuiz && !diagramQuiz && (
+												<QuestionChessBoard question={question} />
+											)}
 
 											{question.question_image && (
 												<div className="flex justify-center">
@@ -513,7 +531,10 @@ export default function QuizPage() {
 											{codeQuiz && (
 												<CodeAnswerInput question={question} value={codeSolution} readOnly />
 											)}
-											{!codeQuiz &&
+											{diagramQuiz && diagramSpec?.starter_code?.trim() && (
+												<DiagramPreview code={diagramSpec.starter_code} />
+											)}
+											{!codeQuiz && !diagramQuiz &&
 												!isSequence(question.question_type) &&
 												!isIdentification(question.question_type) &&
 												choices.length > 0 && (
@@ -581,6 +602,15 @@ export default function QuizPage() {
 														)}
 													</div>
 												)}
+
+											{diagramQuiz && diagramSpec?.expected_code?.trim() && (
+												<div className="space-y-2">
+													<DiagramPreview code={diagramSpec.expected_code} />
+													<pre className="border-line bg-surface-2 text-fg overflow-x-auto rounded-md border p-3 font-mono text-xs whitespace-pre">
+														{diagramSpec.expected_code}
+													</pre>
+												</div>
+											)}
 
 											{isSequence(question.question_type) &&
 												Array.isArray(question.sequence_items) &&

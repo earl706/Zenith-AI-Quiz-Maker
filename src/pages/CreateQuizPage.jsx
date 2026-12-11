@@ -66,6 +66,7 @@ import SequenceItemEditor from '../components/quiz/SequenceItemEditor';
 import WrappingTextInput from '../components/quiz/WrappingTextInput';
 import ChessSpecEditor from '../components/quiz/ChessSpecEditor';
 import CodeSpecEditor from '../components/quiz/CodeSpecEditor';
+import DiagramSpecEditor from '../components/quiz/DiagramSpecEditor';
 import {
 	canUseSectionQuestionLayout,
 	createSection,
@@ -87,6 +88,7 @@ import {
 	authoringSequenceFields,
 	authoringChessFields,
 	authoringCodeFields,
+	authoringDiagramFields,
 	defaultSequenceItems,
 	duplicateAuthoringQuestion
 } from '../components/quiz/quizHelpers';
@@ -211,6 +213,13 @@ function getDefaultQuestion(id, randomChoices = false, sectionKey = null) {
 		chessSpec: { fen: '', orientation: 'white', solution_uci: [], arrows: [] },
 		codeQuiz: false,
 		codeSpec: { language: 'plaintext', solution: '' },
+		diagramQuiz: false,
+		diagramSpec: {
+			format: 'auto',
+			starter_code: '',
+			expected_code: '',
+			expected_graph: { format: 'unknown', nodes: [], edges: [] }
+		},
 		randomChoices,
 		hasChoiceImages: false,
 		showChoiceImages: false,
@@ -271,6 +280,7 @@ export default function CreateQuizPage() {
 	const [imageQuestionBudget, setImageQuestionBudget] = useState('default');
 	const [reviseOpen, setReviseOpen] = useState(false);
 	const [jsonView, setJsonView] = useState(false);
+	const [expandAll, setExpandAll] = useState(false);
 	const [templatesOpen, setTemplatesOpen] = useState(false);
 	const [templates, setTemplates] = useState([]);
 	const [templatesLoading, setTemplatesLoading] = useState(false);
@@ -412,6 +422,7 @@ export default function CreateQuizPage() {
 					...authoringSequenceFields(q, flags),
 					...authoringChessFields(q, flags),
 					...authoringCodeFields(q, flags),
+					...authoringDiagramFields(q, flags),
 					randomChoices: !!q.random_choices,
 					hasChoiceImages,
 					showChoiceImages: hasChoiceImages,
@@ -565,6 +576,7 @@ export default function CreateQuizPage() {
 				if (field === 'chessPuzzle' && value === true) {
 					next.sequence = false;
 					next.codeQuiz = false;
+					next.diagramQuiz = false;
 					next.identification = false;
 					next.showChoiceImages = false;
 					next.hasChoiceImages = false;
@@ -572,6 +584,16 @@ export default function CreateQuizPage() {
 				if (field === 'codeQuiz' && value === true) {
 					next.sequence = false;
 					next.chessPuzzle = false;
+					next.diagramQuiz = false;
+					next.identification = false;
+					next.mathematical = false;
+					next.showChoiceImages = false;
+					next.hasChoiceImages = false;
+				}
+				if (field === 'diagramQuiz' && value === true) {
+					next.sequence = false;
+					next.chessPuzzle = false;
+					next.codeQuiz = false;
 					next.identification = false;
 					next.mathematical = false;
 					next.showChoiceImages = false;
@@ -580,6 +602,7 @@ export default function CreateQuizPage() {
 				if (field === 'sequence' && value === true) {
 					next.chessPuzzle = false;
 					next.codeQuiz = false;
+					next.diagramQuiz = false;
 					next.identification = false;
 					next.showChoiceImages = false;
 					next.hasChoiceImages = false;
@@ -601,9 +624,11 @@ export default function CreateQuizPage() {
 					next.sequence = false;
 					next.chessPuzzle = false;
 					next.codeQuiz = false;
+					next.diagramQuiz = false;
 				}
 				if ((field === 'identification' || field === 'mathematical') && value === true) {
 					next.codeQuiz = false;
+					next.diagramQuiz = false;
 					next.showChoiceImages = false;
 					next.hasChoiceImages = false;
 					next.choiceImages = q.choiceImages.map(() => null);
@@ -930,6 +955,10 @@ export default function CreateQuizPage() {
 				formData.append(`questions[${qi}][mathematical]`, question.mathematical ? 'true' : 'false');
 				formData.append(`questions[${qi}][chessPuzzle]`, question.chessPuzzle ? 'true' : 'false');
 				formData.append(`questions[${qi}][codeQuiz]`, question.codeQuiz ? 'true' : 'false');
+				formData.append(
+					`questions[${qi}][diagramQuiz]`,
+					question.diagramQuiz ? 'true' : 'false'
+				);
 				formData.append(`questions[${qi}][sequence]`, question.sequence ? 'true' : 'false');
 				formData.append(`questions[${qi}][sequenceMode]`, question.sequenceMode || 'gap');
 				formData.append(
@@ -947,6 +976,13 @@ export default function CreateQuizPage() {
 					(spec.solution_uci || []).forEach((move, mi) => {
 						formData.append(`questions[${qi}][chess_spec][solution_uci][${mi}]`, move);
 					});
+				}
+				const diagramSpec = question.diagramSpec;
+				if (question.diagramQuiz || diagramSpec?.expected_code) {
+					formData.append(
+						`questions[${qi}][diagram_spec_json]`,
+						JSON.stringify(diagramSpec || {})
+					);
 				}
 				const codeSpec = question.codeSpec;
 				if (question.codeQuiz || codeSpec?.solution) {
@@ -1391,6 +1427,11 @@ export default function CreateQuizPage() {
 						<ToggleChip active={jsonView} onClick={() => setJsonView(true)}>
 							JSON
 						</ToggleChip>
+						{!jsonView && (
+							<ToggleChip active={expandAll} onClick={() => setExpandAll((v) => !v)}>
+								{expandAll ? 'Collapse all' : 'Expand all'}
+							</ToggleChip>
+						)}
 					</div>
 					{!jsonView && sectionLayoutAvailable && (
 						<QuestionDisplayLayoutToggle
@@ -1487,7 +1528,9 @@ export default function CreateQuizPage() {
 										const index = authoringQuestions.findIndex((q) => q.id === question.id);
 										const reviewMeta = aiProposal.metaFor(question.id);
 										const isRemoved = question._reviewKind === 'removed';
-										const answerSummary = question.codeQuiz
+										const answerSummary = question.diagramQuiz
+											? 'Diagram code answer'
+											: question.codeQuiz
 											? 'Code answer'
 											: question.sequence
 												? `${question.sequenceItems?.length || 0} sequence items`
@@ -1498,6 +1541,7 @@ export default function CreateQuizPage() {
 														: `${question.choices?.length || 0} choices`;
 										return (
 											<Card
+												key={question.id}
 												id={questionAuthoringCardId(question.id)}
 												{...cardProps(question.id)}
 												className={cn(
@@ -1616,6 +1660,7 @@ export default function CreateQuizPage() {
 														/>
 													)}
 													<QuestionFaces
+														showBoth={expandAll}
 														showAnswer={reviewing || isAnswerVisible(question.id)}
 														questionFace={
 															<p className="text-muted text-xs">
@@ -1642,6 +1687,15 @@ export default function CreateQuizPage() {
 																		value={question.codeSpec}
 																		onChange={(spec) =>
 																			handleInputChange(question.id, 'codeSpec', spec)
+																		}
+																	/>
+															)}
+
+															{question.diagramQuiz && (
+																	<DiagramSpecEditor
+																		value={question.diagramSpec}
+																		onChange={(spec) =>
+																			handleInputChange(question.id, 'diagramSpec', spec)
 																		}
 																	/>
 															)}
@@ -1709,6 +1763,12 @@ export default function CreateQuizPage() {
 																			Author the expected solution in the editor above. Attempts use
 																			the same editor; grading is text-to-text after stripping
 																			comments and blanks.
+																		</p>
+																) : question.diagramQuiz ? (
+																		<p className="text-muted text-xs">
+																			Author the expected diagram in the editor above and preview it
+																			live. Attempts start from your starter code (or blank) and
+																			grade parsed nodes/connections with partial credit.
 																		</p>
 																) : question.mathematical ? (
 																	isMcqQuestion(question) ? (

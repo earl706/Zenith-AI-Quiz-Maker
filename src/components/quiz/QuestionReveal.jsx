@@ -19,7 +19,8 @@ export function isMcqQuestion(question) {
 		!question.identification &&
 		!question.sequence &&
 		!question.chessPuzzle &&
-		!question.codeQuiz
+		!question.codeQuiz &&
+		!question.diagramQuiz
 	);
 }
 
@@ -95,7 +96,13 @@ export function usePinnedQuestions() {
  * Two faces stacked in one slot. The active face is measured so the card's
  * height animates smoothly between the question and answer sides.
  */
-export function QuestionFaces({ showAnswer = false, questionFace, answerFace, className }) {
+export function QuestionFaces({
+	showAnswer = false,
+	showBoth = false,
+	questionFace,
+	answerFace,
+	className
+}) {
 	const questionRef = useRef(null);
 	const answerRef = useRef(null);
 	const [height, setHeight] = useState(null);
@@ -109,6 +116,16 @@ export function QuestionFaces({ showAnswer = false, questionFace, answerFace, cl
 		observer.observe(el);
 		return () => observer.disconnect();
 	}, [showAnswer]);
+
+	if (showBoth) {
+		// Expand-all mode: question and answer stacked, both interactive.
+		return (
+			<div className={cn('flex flex-col gap-3', className)}>
+				<div ref={questionRef}>{questionFace}</div>
+				<div ref={answerRef}>{answerFace}</div>
+			</div>
+		);
+	}
 
 	return (
 		<div

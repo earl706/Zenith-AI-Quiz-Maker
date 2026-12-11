@@ -25,6 +25,9 @@ import {
 	codeQuestionCredit,
 	isChessPuzzleQuestion,
 	isCodeQuestion,
+	isDiagramQuestion,
+	diagramCredit,
+	diagramDiffForAnswer,
 	isIdentification,
 	isMathematical,
 	isSequence,
@@ -35,6 +38,8 @@ import {
 } from './quizHelpers';
 import { formatUciList, userPliesFromSolution, normalizeChessSpec } from '../../lib/chessHelpers';
 import CodeAnswerInput from './CodeAnswerInput';
+import DiagramPreview from './DiagramPreview';
+import { normalizeDiagramSpec } from '../../lib/diagramHelpers';
 import QuizQuestionListLayout from './QuizQuestionListLayout';
 import { useQuestionDisplayLayout } from './useQuestionDisplayLayout';
 
@@ -358,6 +363,7 @@ function answerCredit(question, submitted) {
 	if (!question) return 0;
 	if (isChessPuzzleQuestion(question)) return chessPuzzleCredit(question, submitted);
 	if (isCodeQuestion(question)) return codeQuestionCredit(question, submitted);
+	if (isDiagramQuestion(question)) return diagramCredit(question, submitted);
 	if (isSequence(question.question_type)) return sequenceSlotCredit(question, submitted);
 	return isAttemptAnswerFullyCorrect(question, submitted) ? 1 : 0;
 }
@@ -586,18 +592,64 @@ function CodeResult({ question, submitted, correct }) {
 	);
 }
 
+function DiagramResult({ question, submitted, correct }) {
+	const spec = normalizeDiagramSpec(question?.diagram_spec || question?.diagramSpec);
+	const submittedCode = submitted?.userDiagramCode || submitted?.userAnswer || '';
+	const expectedCode = spec?.expected_code || '';
+	const diff = diagramDiffForAnswer(question, submitted);
+	const diffLines = [
+		...diff.missingNodes.map((label) => `Missing node: ${label}`),
+		...diff.missingEdges.map((edge) => `Missing connection: ${edge}`),
+		...diff.extraEdges.map((edge) => `Extra connection: ${edge}`)
+	];
+	return (
+		<div className="space-y-3">
+			<div className="grid gap-3 sm:grid-cols-2">
+				<div className="min-w-0">
+					<p className="text-muted mb-1.5 text-xs font-medium">Your diagram</p>
+					<div
+						className={cn(
+							'rounded-md border p-2',
+							correct ? 'border-success/20 bg-success/10' : 'border-danger/20 bg-danger/10'
+						)}
+					>
+						<DiagramPreview code={submittedCode} />
+					</div>
+				</div>
+				<div className="min-w-0">
+					<p className="text-muted mb-1.5 text-xs font-medium">Expected diagram</p>
+					<div className="border-success/20 bg-success/10 rounded-md border p-2">
+						<DiagramPreview code={expectedCode} />
+					</div>
+				</div>
+			</div>
+			{diffLines.length > 0 && (
+				<ul className="text-muted list-inside list-disc space-y-1 text-sm">
+					{diffLines.map((line, i) => (
+						<li key={`${i}-${line}`}>{line}</li>
+					))}
+				</ul>
+			)}
+			<pre className="border-line bg-surface-2 text-fg overflow-x-auto rounded-md border p-3 font-mono text-xs whitespace-pre">
+				{submittedCode || '—'}
+			</pre>
+		</div>
+	);
+}
+
 function ResultQuestionCard({ question, submitted, index }) {
 	const math = isMathematical(question.question_type);
 	const identification = isIdentification(question.question_type);
 	const sequence = isSequence(question.question_type);
 	const chessPuzzle = isChessPuzzleQuestion(question);
 	const codeQuiz = isCodeQuestion(question);
+	const diagramQuiz = isDiagramQuestion(question);
 	const correctAnswer = resolveReviewCorrectAnswer(question, submitted);
 	const credit = answerCredit(question, submitted);
 	const correct = credit === 1;
 	const questionImage = resolveQuestionImageSrc(question);
 	const { isAnswerVisible, cardProps } = usePinnedQuestions();
-	const mcq = !identification && !sequence && !chessPuzzle && !codeQuiz;
+	const mcq = !identification && !sequence && !chessPuzzle && !codeQuiz && !diagramQuiz;
 	const hasTeachingContent = Boolean(
 		String(question.explanation || '').trim() ||
 			String(question.worked_solution || '').trim() ||
@@ -620,7 +672,7 @@ function ResultQuestionCard({ question, submitted, index }) {
 					<p className="text-muted text-xs font-medium tabular-nums">Q{index + 1}</p>
 					<div className="flex items-center gap-1.5">
 					<Badge tone={correct ? 'success' : credit > 0 ? 'warning' : 'danger'}>
-						{(sequence || chessPuzzle) && credit !== 1 && credit > 0 ? (
+						{(sequence || chessPuzzle || diagramQuiz) && credit !== 1 && credit > 0 ? (
 							formatScore(credit)
 						) : correct ? (
 							<Check size={12} aria-hidden />
@@ -668,6 +720,8 @@ function ResultQuestionCard({ question, submitted, index }) {
 							<ChessPuzzleResult question={question} submitted={submitted} />
 						) : codeQuiz ? (
 							<CodeResult question={question} submitted={submitted} correct={correct} />
+						) : diagramQuiz ? (
+							<DiagramResult question={question} submitted={submitted} correct={correct} />
 						) : sequence ? (
 							<SequenceResult question={question} submitted={submitted} math={math} />
 						) : identification ? (

@@ -19,7 +19,8 @@ import {
 	resolveAuthoringSectionIndex,
 	authoringSequenceFields,
 	authoringChessFields,
-	authoringCodeFields
+	authoringCodeFields,
+	authoringDiagramFields
 } from './quizHelpers';
 
 export function persistableNumericId(value) {
@@ -160,6 +161,7 @@ export function mapJsonQuestionToAuthoring(q, index, { templateStyle, sections }
 		...authoringSequenceFields(q, flags),
 		...authoringChessFields(q, flags),
 		...authoringCodeFields(q, flags),
+		...authoringDiagramFields(q, flags),
 		randomChoices: !!(q.random_choices ?? q.randomChoices),
 		hasChoiceImages,
 		showChoiceImages: hasChoiceImages,
@@ -220,6 +222,19 @@ function authoringQuestionToExportShape(q, index, sections) {
 				? {
 						language: q.codeSpec?.language || 'plaintext',
 						solution: q.codeSpec?.solution || ''
+					}
+				: undefined,
+		diagram_spec:
+			q.diagramQuiz || q.diagramSpec?.expected_code
+				? {
+						format: q.diagramSpec?.format || 'auto',
+						starter_code: q.diagramSpec?.starter_code || '',
+						expected_code: q.diagramSpec?.expected_code || '',
+						expected_graph: q.diagramSpec?.expected_graph || {
+							format: 'unknown',
+							nodes: [],
+							edges: []
+						}
 					}
 				: undefined,
 		has_choice_images: !!q.hasChoiceImages || (q.choiceImageUrls || []).some(Boolean),
@@ -357,7 +372,8 @@ function validateParsedQuiz(data) {
 				'SEQ-GAP-COM',
 				'SEQ-NXT-COM',
 				'CHS-PUZ',
-				'COD'
+				'COD',
+				'DIA-FULL'
 			].includes(type)
 		) {
 			diagnostics.push({

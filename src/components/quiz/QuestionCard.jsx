@@ -4,6 +4,7 @@ import { cn } from '../../lib/format';
 import { answersEqual } from '../../lib/mathAnswersEqual';
 import ChessPuzzleAnswerInput from './ChessPuzzleAnswerInput';
 import CodeAnswerInput from './CodeAnswerInput';
+import DiagramAnswerInput from './DiagramAnswerInput';
 import IdentificationAnswerInput from './IdentificationAnswerInput';
 import MathRenderer from './MathRenderer';
 import QuestionChessBoard from './QuestionChessBoard';
@@ -16,6 +17,8 @@ import {
 	isAttemptAnswerFullyCorrect,
 	isChessPuzzleQuestion,
 	isCodeQuestion,
+	isDiagramQuestion,
+	diagramAnswered,
 	isMathematical,
 	isSequence,
 	chessPuzzleAnswered,
@@ -46,6 +49,7 @@ function QuestionCard({
 	handleIdentificationAnswerChange,
 	handleSequenceChange,
 	handleChessMovesChange,
+	handleDiagramCodeChange,
 	answerSuggestionsEnabled = false,
 	suggestionCorpus = [],
 	autoFocus = false,
@@ -73,6 +77,7 @@ function QuestionCard({
 	const sequence = isSequence(question.question_type);
 	const chessPuzzle = isChessPuzzleQuestion(question);
 	const codeQuiz = isCodeQuestion(question);
+	const diagramQuiz = isDiagramQuestion(question);
 	const math = isMathematical(question.question_type);
 	const displayItems = useMemo(() => {
 		const items = question.sequence_items || [];
@@ -84,9 +89,11 @@ function QuestionCard({
 	}, [question.id]);
 	const hasAnswer = chessPuzzle
 		? chessPuzzleAnswered(question, answer)
-		: codeQuiz
-			? codeQuestionAnswered(question, answer)
-			: sequence
+		: diagramQuiz
+			? diagramAnswered(question, answer)
+			: codeQuiz
+				? codeQuestionAnswered(question, answer)
+				: sequence
 				? sequenceQuestionAnswered(question, answer)
 				: String(answer?.userAnswer ?? '').trim() !== '';
 
@@ -108,6 +115,14 @@ function QuestionCard({
 			setRevealed(true);
 			setPeeked(true);
 			notifyAnswered(snapshot);
+			onIdentificationRevealed?.(question.id);
+			return;
+		}
+		if (diagramQuiz) {
+			if (!hasAnswer || revealed) return;
+			setRevealed(true);
+			setPeeked(true);
+			notifyAnswered(answer);
 			onIdentificationRevealed?.(question.id);
 			return;
 		}
@@ -134,14 +149,14 @@ function QuestionCard({
 	});
 
 	useEffect(() => {
-		if (!codeQuiz) return undefined;
+		if (!codeQuiz && !diagramQuiz) return undefined;
 		const onCodeCheck = (event) => {
 			if (String(event.detail?.questionId) !== String(question.id)) return;
 			revealIfAnsweredRef.current();
 		};
 		window.addEventListener('zenith-code-check-answer', onCodeCheck);
 		return () => window.removeEventListener('zenith-code-check-answer', onCodeCheck);
-	}, [codeQuiz, question.id]);
+	}, [codeQuiz, diagramQuiz, question.id]);
 
 	return (
 		<div className="space-y-3">
@@ -172,6 +187,27 @@ function QuestionCard({
 						disabled={revealed}
 						autoFocus={autoFocus && !revealed}
 						onChange={(text) => handleIdentificationAnswerChange(question.id, text)}
+					/>
+				</>
+			) : diagramQuiz ? (
+				<>
+					<QuestionTitle text={question.question} mathematical={false} className="mb-3 text-2xl" />
+					{questionImage && (
+						<div className="mb-4 flex w-full justify-center">
+							<img
+								src={questionImage}
+								alt="Question"
+								className="h-auto max-h-[200px] w-full max-w-md object-contain"
+							/>
+						</div>
+					)}
+					<DiagramAnswerInput
+						question={question}
+						answer={answer}
+						onDiagramCodeChange={handleDiagramCodeChange}
+						disabled={revealed}
+						revealed={revealed}
+						autoFocus={autoFocus && !revealed}
 					/>
 				</>
 			) : sequence ? (
@@ -290,7 +326,7 @@ function QuestionCard({
 					{peeked ? 'Hide answer' : 'Show answer'}
 				</button>
 			)}
-			{(identification || sequence || chessPuzzle || codeQuiz) && !revealed && (
+			{(identification || sequence || chessPuzzle || codeQuiz || diagramQuiz) && !revealed && (
 				<button
 					type="button"
 					disabled={!hasAnswer}

@@ -38,6 +38,7 @@ import {
 	groupQuestionsByApiSection,
 	identificationAnswerCorpus,
 	isCodeQuestion,
+	isDiagramQuestion,
 	formatCodeStyle,
 	isIdentification,
 	isSequence,
@@ -215,7 +216,11 @@ export default function QuizAttempt() {
 	const suggestionCorpus = useMemo(() => identificationAnswerCorpus(questions), [questions]);
 	const firstIdentificationId = useMemo(() => {
 		const match = questions.find(
-			(q) => isIdentification(q.question_type) || isSequence(q.question_type) || isCodeQuestion(q)
+			(q) =>
+				isIdentification(q.question_type) ||
+				isSequence(q.question_type) ||
+				isCodeQuestion(q) ||
+				isDiagramQuestion(q)
 		);
 		return match?.id ?? null;
 	}, [questions]);
@@ -395,7 +400,7 @@ export default function QuizAttempt() {
 				activeCard?.getAttribute('data-attempt-question-id') || lastFocusedQuestionIdRef.current;
 			if (questionId == null || questionId === '') return;
 			const question = questionsRef.current.find((q) => String(q.id) === String(questionId));
-			if (!question || !isCodeQuestion(question)) return;
+			if (!question || (!isCodeQuestion(question) && !isDiagramQuestion(question))) return;
 			event.preventDefault();
 			event.stopPropagation();
 			window.dispatchEvent(new CustomEvent('zenith-code-check-answer', { detail: { questionId } }));
@@ -455,6 +460,15 @@ export default function QuizAttempt() {
 	const handleChessMovesChange = useCallback(
 		(qid, userChessMoves) => {
 			commitAnswers((prev) => prev.map((a) => (a.id === qid ? { ...a, userChessMoves } : a)));
+		},
+		[commitAnswers]
+	);
+
+	const handleDiagramCodeChange = useCallback(
+		(qid, userDiagramCode) => {
+			commitAnswers((prev) =>
+				prev.map((a) => (a.id === qid ? { ...a, userDiagramCode } : a))
+			);
 		},
 		[commitAnswers]
 	);
@@ -843,7 +857,8 @@ export default function QuizAttempt() {
 					...row,
 					userAnswer: row.userAnswer ?? '',
 					userSequence: row.userSequence ?? [],
-					userChessMoves: row.userChessMoves ?? []
+					userChessMoves: row.userChessMoves ?? [],
+					userDiagramCode: row.userDiagramCode ?? ''
 				}))
 			);
 			setScore(response.data?.score ?? 0);
@@ -1056,6 +1071,7 @@ export default function QuizAttempt() {
 							onIdentificationChange={handleIdentificationAnswerChange}
 							onSequenceChange={handleSequenceChange}
 							onChessMovesChange={handleChessMovesChange}
+							onDiagramCodeChange={handleDiagramCodeChange}
 							onSubmit={submitAnswers}
 							submitting={submitting}
 							answerSuggestionsEnabled={quizData.answer_suggestions_enabled !== false}
@@ -1089,6 +1105,7 @@ export default function QuizAttempt() {
 											handleIdentificationAnswerChange={handleIdentificationAnswerChange}
 											handleSequenceChange={handleSequenceChange}
 											handleChessMovesChange={handleChessMovesChange}
+											handleDiagramCodeChange={handleDiagramCodeChange}
 											answerSuggestionsEnabled={quizData.answer_suggestions_enabled !== false}
 											suggestionCorpus={suggestionCorpus}
 											autoFocus={
