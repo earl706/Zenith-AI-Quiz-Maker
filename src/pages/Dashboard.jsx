@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { LayoutDashboard, Map } from 'lucide-react';
+import { differenceInCalendarDays, parseISO } from 'date-fns';
+import { CalendarCheck, Clock, Flame, Gauge, LayoutDashboard, Map } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 import { get } from '../lib/api';
@@ -16,7 +17,8 @@ import {
 	CardHeader,
 	EmptyState,
 	Pagination,
-	ProgressRing
+	ProgressRing,
+	StatCard
 } from '../components/ui';
 import ActivityHeatmap from '../components/dashboard/ActivityHeatmap';
 import { useAttemptLauncher } from '../components/quiz/useAttemptLauncher';
@@ -28,12 +30,143 @@ import RoadmapNodeCard, {
 import { paginateClient } from '../hooks/useListControls';
 
 const DUE_TODAY_PAGE_SIZE = 6;
+const CONSISTENCY_WINDOW_DAYS = 90;
+const PACING_WINDOW_DAYS = 7;
+const PACING_BASELINE_DAYS = 28;
 
 function greeting() {
 	const hour = new Date().getHours();
 	if (hour < 12) return 'Good morning';
 	if (hour < 18) return 'Good afternoon';
 	return 'Good evening';
+}
+
+function pluralize(count, singular, plural = `${singular}s`) {
+	return `${count} ${count === 1 ? singular : plural}`;
+}
+
+function activityCount(day) {
+	return Number(day?.intensity) || 0;
+}
+
+function lastActiveValue(days) {
+	if (days == null) return '—';
+	if (days === 0) return 'Today';
+	return `${pluralize(days, 'day')} ago`;
+}
+
+/**
+ * Derive study metrics from the contiguous quiz-activity timeline.
+ * Every count is a finished quiz attempt (an attempt with time on the clock),
+ * bucketed by the same local calendar day the heatmap uses.
+ */
+function computeDashboardMetrics(activity) {
+	const timeline = (Array.isArray(activity?.timeline) ? activity.timeline : [])
+		.filter((day) => day?.date)
+		.slice()
+		.sort((a, b) => a.date.localeCompare(b.date));
+
+	if (!timeline.length) {
+		return {
+			consistencyDays: 0,
+			consistencyScore: 0,
+			daysSinceActive: null,
+			pacingScore: 0,
+			streak: 0
+		};
+	}
+
+	// The server builds this window ending today; reuse its last day as the
+	// reference so streaks do not drift across client/server time zones.
+	const today = parseISO(timeline[timeline.length - 1].date);
+
+	let lastActiveIndex = -1;
+	for (let i = timeline.length - 1; i >= 0; i -= 1) {
+		if (activityCount(timeline[i]) > 0) {
+			lastActiveIndex = i;
+			break;
+		}
+	}
+
+	const daysSinceActive =
+		lastActiveIndex === -1
+			? null
+			: differenceInCalendarDays(today, parseISO(timeline[lastActiveIndex].date));
+
+	// Strict daily streak: consecutive active days ending today. If today is
+	// still inactive, the streak is already zero.
+	let streak = 0;
+	for (let i = timeline.length - 1; i >= 0; i -= 1) {
+		if (activityCount(timeline[i]) <= 0) break;
+		streak += 1;
+	}
+
+	const consistencyDays = Math.min(CONSISTENCY_WINDOW_DAYS, timeline.length);
+	const consistencySlice = timeline.slice(-consistencyDays);
+	const consistencyActive = consistencySlice.filter((day) => activityCount(day) > 0).length;
+	const consistencyScore = consistencyDays
+		? Math.round((consistencyActive / consistencyDays) * 100)
+		: 0;
+
+	// Pacing compares the last 7 days of quiz volume with a separate 28-day
+	// baseline; a score of 100 means you are matching or beating your usual
+	// cadence.
+	const recentSlice = timeline.slice(-PACING_WINDOW_DAYS);
+	const baselineSlice = timeline.slice(-PACING_BASELINE_DAYS);
+	const recentTotal = recentSlice.reduce((sum, day) => sum + activityCount(day), 0);
+	const baselineTotal = baselineSlice.reduce((sum, day) => sum + activityCount(day), 0);
+	const recentDaily = recentSlice.length ? recentTotal / recentSlice.length : 0;
+	const baselineDaily = baselineSlice.length ? baselineTotal / baselineSlice.length : 0;
+	const paceRatio =
+		baselineDaily > 0 ? (recentDaily / baselineDaily) * 100 : recentTotal > 0 ? 100 : 0;
+
+	return {
+		consistencyDays,
+		consistencyScore,
+		daysSinceActive,
+		pacingScore: Math.round(Math.min(100, paceRatio)),
+		streak
+	};
+}
+
+function DashboardMetrics({ activity, loading }) {
+	const metrics = useMemo(() => computeDashboardMetrics(activity), [activity]);
+	const pending = loading && !metrics.daysSinceActive && !metrics.consistencyDays;
+
+	return (
+		<section aria-label="Study metrics">
+			<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+				<StatCard
+					icon={Clock}
+					label="Last active"
+					value={pending ? '…' : lastActiveValue(metrics.daysSinceActive)}
+					compact
+					hint="Days since your most recent finished quiz attempt. “Today” means you have already practised."
+				/>
+				<StatCard
+					icon={Flame}
+					label="Streak"
+					value={pending ? '…' : pluralize(metrics.streak, 'day')}
+					compact
+					hint="Consecutive days with at least one finished quiz attempt, ending today. Miss today and the streak resets."
+				/>
+				<StatCard
+					icon={CalendarCheck}
+					label="Consistency score"
+					value={pending ? '…' : `${metrics.consistencyScore}%`}
+					compact
+					hint="Share of the last 90 days with at least one finished quiz attempt. Higher means fewer gaps in your practice."
+				/>
+				<StatCard
+					icon={Gauge}
+					label="Pacing score"
+					value={pending ? '…' : `${metrics.pacingScore}/100`}
+					compact
+					hint="Your last 7 days of quiz volume versus your 28-day average, scored out of 100. 100 means you are on or ahead of your usual pace."
+				/>
+			</div>
+		</section>
+	);
 }
 
 function DashboardRoadmapCard({ roadmap, onOpen }) {
@@ -159,6 +292,8 @@ export default function DashboardPage() {
 			/>
 
 			<div className="mt-6 space-y-3">
+				<DashboardMetrics activity={activityData} loading={activityLoading} />
+
 				<Card>
 					<CardBody className="py-3.5">
 						<ActivityHeatmap activity={activityData} loading={activityLoading} />
