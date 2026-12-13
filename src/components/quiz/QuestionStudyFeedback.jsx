@@ -35,7 +35,7 @@ function ContentBlock({ label, value, mathematical = false }) {
 	);
 }
 
-function StudyNotes({ question, bordered = false }) {
+export function StudyNotes({ question, bordered = false }) {
 	if (!(question?.explanation || question?.worked_solution || question?.source_citation)) {
 		return null;
 	}

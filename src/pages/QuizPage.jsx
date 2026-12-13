@@ -49,6 +49,7 @@ import { normalizeDiagramSpec } from '../lib/diagramHelpers';
 import { ToggleChip } from '../components/quiz/quizAuthoringUi';
 import QuestionChessBoard from '../components/quiz/QuestionChessBoard';
 import QuestionTitle from '../components/quiz/QuestionTitle';
+import { StudyNotes } from '../components/quiz/QuestionStudyFeedback';
 import { PersistedQuizSettingsModal } from '../components/quiz/QuizSettingsModal';
 import QuizQuestionListLayout from '../components/quiz/QuizQuestionListLayout';
 import {
@@ -472,11 +473,18 @@ export default function QuizPage() {
 								const codeSolution =
 									codeSpec?.solution || (codeQuiz ? resolveCorrectAnswer(question) : '');
 
+								const hasTeachingContent = Boolean(
+									String(question.explanation || '').trim() ||
+										String(question.worked_solution || question.workedSolution || '').trim() ||
+										String(question.source_citation || '').trim()
+								);
+
 								const hasHiddenContent =
 									codeQuiz ||
 									diagramQuiz ||
 									isSequence(question.question_type) ||
-									isIdentification(question.question_type);
+									isIdentification(question.question_type) ||
+									hasTeachingContent;
 
 								return (
 									<Card
@@ -640,6 +648,15 @@ export default function QuizPage() {
 														))}
 													</ol>
 												)}
+
+											<StudyNotes
+												question={question}
+												bordered={
+													isIdentification(question.question_type) ||
+													diagramQuiz ||
+													isSequence(question.question_type)
+												}
+											/>
 													</div>
 												}
 											/>

@@ -42,6 +42,7 @@ import DiagramPreview from './DiagramPreview';
 import { normalizeDiagramSpec } from '../../lib/diagramHelpers';
 import QuizQuestionListLayout from './QuizQuestionListLayout';
 import { useQuestionDisplayLayout } from './useQuestionDisplayLayout';
+import { ToggleChip } from './quizAuthoringUi';
 
 function roadmapProgressFromFork(data) {
 	const nodes = data?.nodes || [];
@@ -637,7 +638,7 @@ function DiagramResult({ question, submitted, correct }) {
 	);
 }
 
-function ResultQuestionCard({ question, submitted, index }) {
+function ResultQuestionCard({ question, submitted, index, showBoth = false }) {
 	const math = isMathematical(question.question_type);
 	const identification = isIdentification(question.question_type);
 	const sequence = isSequence(question.question_type);
@@ -650,12 +651,6 @@ function ResultQuestionCard({ question, submitted, index }) {
 	const questionImage = resolveQuestionImageSrc(question);
 	const { isAnswerVisible, cardProps } = usePinnedQuestions();
 	const mcq = !identification && !sequence && !chessPuzzle && !codeQuiz && !diagramQuiz;
-	const hasTeachingContent = Boolean(
-		String(question.explanation || '').trim() ||
-			String(question.worked_solution || '').trim() ||
-			String(question.source_citation || '').trim()
-	);
-	const hasHiddenContent = !mcq || hasTeachingContent;
 
 	return (
 		<Card
@@ -680,13 +675,11 @@ function ResultQuestionCard({ question, submitted, index }) {
 							<X size={12} aria-hidden />
 						)}
 					</Badge>
-					{hasHiddenContent && (
-						<span className="text-muted text-[0.65rem]">hover for details</span>
-					)}
 					</div>
 				</div>
 
 				<QuestionFaces
+					showBoth={showBoth}
 					showAnswer={isAnswerVisible(question.id ?? index)}
 					questionFace={
 						<div className="space-y-3">
@@ -755,6 +748,7 @@ export default function QuizResultReview({
 }) {
 	const [questionLayout, setQuestionLayout] = useQuestionDisplayLayout();
 	const [answerFilter, setAnswerFilter] = useState(RESULT_FILTER_ALL);
+	const [expandAll, setExpandAll] = useState(false);
 
 	const submittedByQuestionId = useMemo(() => {
 		const map = new Map();
@@ -834,7 +828,14 @@ export default function QuizResultReview({
 						layout={questionLayout}
 						onLayoutChange={setQuestionLayout}
 						listClassName="space-y-3"
-						headerExtra={<ResultAnswerFilter value={answerFilter} onChange={setAnswerFilter} />}
+						headerExtra={(
+							<div className="flex flex-wrap items-center gap-2">
+								<ResultAnswerFilter value={answerFilter} onChange={setAnswerFilter} />
+								<ToggleChip active={expandAll} onClick={() => setExpandAll((v) => !v)}>
+									{expandAll ? 'Collapse all' : 'Expand all'}
+								</ToggleChip>
+							</div>
+						)}
 						renderQuestion={(question, index) => {
 							const globalIndex = questions.findIndex((q) => q.id === question.id);
 							const resolvedIndex = globalIndex >= 0 ? globalIndex : index;
@@ -844,6 +845,7 @@ export default function QuizResultReview({
 									question={question}
 									submitted={submittedByQuestionId.get(question.id)}
 									index={resolvedIndex}
+									showBoth={expandAll}
 								/>
 							);
 						}}
