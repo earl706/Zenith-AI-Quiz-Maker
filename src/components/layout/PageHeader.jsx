@@ -12,13 +12,13 @@ export function PageHeader({ title, description, actions, icon: Icon, className 
 				className
 			)}
 		>
-			<div className="flex items-center gap-3">
+			<div className="flex min-w-0 flex-1 items-center gap-3">
 				{Icon && (
 					<div className="bg-primary/12 text-primary flex h-10 w-10 items-center justify-center rounded-sm">
 						<Icon size={20} />
 					</div>
 				)}
-				<div>
+				<div className="min-w-0 flex-1">
 					<h1 className="text-fg text-xl font-bold tracking-tight sm:text-2xl">{title}</h1>
 					{description && <p className="text-muted text-sm">{description}</p>}
 				</div>

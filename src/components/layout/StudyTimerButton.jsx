@@ -17,7 +17,6 @@ import {
 } from 'lucide-react';
 
 import { previewStudyAlarmSound, STUDY_ALARM_SOUNDS } from '../../lib/studyAlarm';
-import { cn } from '../../lib/format';
 import { formatTimerDisplay } from '../../lib/studyTimerFormat';
 import {
 	getPhaseLabel,
@@ -31,7 +30,7 @@ import {
 	selectOnBreak,
 	useStudyTimerStore
 } from '../../stores/studyTimerStore';
-import { Button, Modal, ProgressRing } from '../ui';
+import { Button, IconChoice, Modal, ProgressRing } from '../ui';
 
 const FREE_PRESETS = [15, 25, 45, 60];
 const DIAL_ADJUST_SECONDS = 5 * 60;
@@ -57,28 +56,6 @@ const ALARM_ICONS = {
 	soft: Volume1,
 	urgent: Zap
 };
-
-function IconChoice({ selected, disabled, icon: Icon, label, onClick, ariaLabel }) {
-	return (
-		<button
-			type="button"
-			disabled={disabled}
-			onClick={onClick}
-			aria-label={ariaLabel || label}
-			aria-pressed={selected}
-			title={label}
-			className={cn(
-				'inline-flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-md px-1 py-1 transition-colors duration-150',
-				'focus-visible:outline-primary focus-visible:outline-2 focus-visible:outline-offset-2',
-				'disabled:pointer-events-none disabled:opacity-50',
-				selected ? 'text-primary' : 'text-muted hover:text-fg'
-			)}
-		>
-			<Icon size={16} aria-hidden />
-			<span className="text-xxs max-w-full truncate font-medium tracking-wide">{label}</span>
-		</button>
-	);
-}
 
 export function StudyTimerButton() {
 	const [open, setOpen] = useState(false);

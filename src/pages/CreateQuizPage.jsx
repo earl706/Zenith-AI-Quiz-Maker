@@ -10,7 +10,6 @@ import {
 	Import,
 	ListChecks,
 	ListOrdered,
-	SlidersHorizontal,
 	Sparkles,
 	FileUp,
 	WandSparkles,
@@ -47,6 +46,7 @@ import {
 	Card,
 	CardBody,
 	CardHeader,
+	IconChoice,
 	Input,
 	Modal,
 	Select,
@@ -108,7 +108,7 @@ import {
 	ChoiceImageControl,
 	QuestionTimerOverrideField
 } from '../components/quiz/quizAuthoringUi';
-import QuizSettingsModal from '../components/quiz/QuizSettingsModal';
+import { QuizSettingsFields, QuizSettingsPanel } from '../components/quiz/QuizSettingsModal';
 import { useQuizAiProposal } from '../components/quiz/useQuizAiProposal';
 import QuizAiInstructionModal from '../components/quiz/QuizAiInstructionModal';
 import QuizAiReviewBar, { QuizAiChangeControls } from '../components/quiz/QuizAiReviewBar';
@@ -152,26 +152,6 @@ const IMAGE_MIX_SHORT_LABELS = {
 	with_sequence: '+Seq',
 	mostly_sequence: 'Seq'
 };
-
-function ImageScanIconChoice({ selected, icon: Icon, label, ariaLabel, onClick }) {
-	return (
-		<button
-			type="button"
-			onClick={onClick}
-			aria-label={ariaLabel || label}
-			aria-pressed={selected}
-			title={ariaLabel || label}
-			className={cn(
-				'inline-flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-md px-1 py-1 transition-colors duration-150',
-				'focus-visible:outline-primary focus-visible:outline-2 focus-visible:outline-offset-2',
-				selected ? 'text-primary' : 'text-muted hover:text-fg'
-			)}
-		>
-			<Icon size={16} aria-hidden />
-			<span className="text-xxs max-w-full truncate font-medium tracking-wide">{label}</span>
-		</button>
-	);
-}
 
 /** Mirror backend auto heuristic for timeout/preview (chars ≈ words*5). */
 function estimateAutoQuestionCount(topic, referenceMarkdown) {
@@ -273,7 +253,6 @@ export default function CreateQuizPage() {
 	const [referenceError, setReferenceError] = useState('');
 	const [referencePendingFile, setReferencePendingFile] = useState(false);
 	const [imagePreview, setImagePreview] = useState(null);
-	const [settingsOpen, setSettingsOpen] = useState(false);
 	const [aiOpen, setAiOpen] = useState(false);
 	const [imageScanOpen, setImageScanOpen] = useState(false);
 	const [imageTypeMix, setImageTypeMix] = useState('balanced');
@@ -1269,7 +1248,7 @@ export default function CreateQuizPage() {
 					{QUIZ_IMAGE_QUESTION_BUDGET_OPTIONS.map(({ value, label }) => {
 						const Icon = IMAGE_BUDGET_ICONS[value] || CircleDot;
 						return (
-							<ImageScanIconChoice
+							<IconChoice
 								key={value}
 								icon={Icon}
 								label={IMAGE_BUDGET_SHORT_LABELS[value] || label}
@@ -1287,7 +1266,7 @@ export default function CreateQuizPage() {
 					{QUIZ_IMAGE_TYPE_MIX_OPTIONS.map(({ value, label }) => {
 						const Icon = IMAGE_MIX_ICONS[value] || ListChecks;
 						return (
-							<ImageScanIconChoice
+							<IconChoice
 								key={value}
 								icon={Icon}
 								label={IMAGE_MIX_SHORT_LABELS[value] || label}
@@ -1332,17 +1311,6 @@ export default function CreateQuizPage() {
 							}}
 						>
 							<LayoutTemplate size={16} />
-						</Button>
-						<Button
-							variant="ghost"
-							size="icon"
-							className="cursor-pointer"
-							aria-label="Quiz settings"
-							title="Quiz settings"
-							disabled={reviewing}
-							onClick={() => setSettingsOpen(true)}
-						>
-							<SlidersHorizontal size={16} />
 						</Button>
 						<Button
 							variant="ghost"
@@ -1403,6 +1371,40 @@ export default function CreateQuizPage() {
 				}
 			/>
 			{importError && <p className="text-danger mb-3 text-xs">{importError}</p>}
+
+			<QuizSettingsPanel className="mb-6">
+				<QuizSettingsFields
+					quizTitle={quizTitle}
+					onQuizTitleChange={setQuizTitle}
+					quizImagePreview={quizImagePreview}
+					quizImageUrl={quizImageUrl}
+					onQuizImageUpload={handleQuizImageUpload}
+					onQuizCoverUrlChange={setQuizCoverUrl}
+					onClearQuizImage={() => {
+						setQuizImage(null);
+						setQuizImageUrl('');
+						setQuizImagePreview(null);
+					}}
+					quizType={quizType}
+					onQuizTypeChange={setQuizType}
+					randomQuestionOrder={randomQuestionOrder}
+					onRandomQuestionOrderChange={setRandomQuestionOrder}
+					randomQuestionChoices={randomQuestionChoices}
+					onRandomQuestionChoicesChange={(next) => {
+						setRandomQuestionChoices(next);
+						setQuestions((qs) => qs.map((q) => ({ ...q, randomChoices: next })));
+					}}
+					perQuestionTimerEnabled={perQuestionTimerEnabled}
+					onPerQuestionTimerEnabledChange={setPerQuestionTimerEnabled}
+					perQuestionTimeSeconds={perQuestionTimeSeconds}
+					onPerQuestionTimeSecondsChange={setPerQuestionTimeSeconds}
+					answerSuggestionsEnabled={answerSuggestionsEnabled}
+					onAnswerSuggestionsEnabledChange={setAnswerSuggestionsEnabled}
+					selectedColor={selectedColor}
+					onSelectedColorChange={setSelectedColor}
+					disabled={reviewing}
+				/>
+			</QuizSettingsPanel>
 
 			<div className="flex min-w-0 flex-col gap-3">
 				<div className="flex flex-wrap items-center gap-2">
@@ -2020,49 +2022,6 @@ export default function CreateQuizPage() {
 				commitLabel="Apply to draft"
 				controls={imageScanControls}
 				onCommit={handleImageScanCommit}
-			/>
-
-			<QuizSettingsModal
-				open={settingsOpen}
-				onClose={() => setSettingsOpen(false)}
-				quizTitle={quizTitle}
-				onQuizTitleChange={setQuizTitle}
-				quizImagePreview={quizImagePreview}
-				quizImageUrl={quizImageUrl}
-				onQuizImageUpload={handleQuizImageUpload}
-				onQuizCoverUrlChange={setQuizCoverUrl}
-				onClearQuizImage={() => {
-					setQuizImage(null);
-					setQuizImageUrl('');
-					setQuizImagePreview(null);
-				}}
-				quizType={quizType}
-				onQuizTypeChange={setQuizType}
-				randomQuestionOrder={randomQuestionOrder}
-				onRandomQuestionOrderChange={setRandomQuestionOrder}
-				randomQuestionChoices={randomQuestionChoices}
-				onRandomQuestionChoicesChange={(next) => {
-					setRandomQuestionChoices(next);
-					setQuestions((qs) => qs.map((q) => ({ ...q, randomChoices: next })));
-				}}
-				perQuestionTimerEnabled={perQuestionTimerEnabled}
-				onPerQuestionTimerEnabledChange={setPerQuestionTimerEnabled}
-				perQuestionTimeSeconds={perQuestionTimeSeconds}
-				onPerQuestionTimeSecondsChange={setPerQuestionTimeSeconds}
-				answerSuggestionsEnabled={answerSuggestionsEnabled}
-				onAnswerSuggestionsEnabledChange={setAnswerSuggestionsEnabled}
-				selectedColor={selectedColor}
-				onSelectedColorChange={setSelectedColor}
-				disabled={reviewing}
-				footer={
-					<Button
-						className="w-full cursor-pointer sm:w-auto"
-						loading={creating}
-						onClick={handleCreateQuiz}
-					>
-						Create quiz
-					</Button>
-				}
 			/>
 
 			<Modal

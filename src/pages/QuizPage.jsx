@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
@@ -10,17 +10,18 @@ import {
 	ListOrdered,
 	Clock,
 	HelpCircle,
-	SlidersHorizontal,
 	Map as MapIcon,
 	Merge,
-	Download
+	Download,
+	Check
 } from 'lucide-react';
 
-import { get } from '../lib/api';
+import { get, put } from '../lib/api';
 import { downloadQuizAsJson } from '../lib/exportQuizJson';
 import { cn, formatDate, formatDurationSeconds, fromNow } from '../lib/format';
 import { resolveQuizImageSrc } from '../lib/quizImages';
-import { normalizeQuizList } from '../lib/resources';
+import { answersEqual } from '../lib/mathAnswersEqual';
+import { invalidateQuizQueries, normalizeQuizList } from '../lib/resources';
 import { roadmapsApi } from '../lib/studyResources';
 import { toast } from '../stores/toastStore';
 import { PageHeader } from '../components/layout/PageHeader';
@@ -50,7 +51,7 @@ import { ToggleChip } from '../components/quiz/quizAuthoringUi';
 import QuestionChessBoard from '../components/quiz/QuestionChessBoard';
 import QuestionTitle from '../components/quiz/QuestionTitle';
 import { StudyNotes } from '../components/quiz/QuestionStudyFeedback';
-import { PersistedQuizSettingsModal } from '../components/quiz/QuizSettingsModal';
+import { PersistedQuizSettingsPanel } from '../components/quiz/QuizSettingsModal';
 import QuizQuestionListLayout from '../components/quiz/QuizQuestionListLayout';
 import {
 	QUESTION_LAYOUT_SECTION,
@@ -113,11 +114,13 @@ export default function QuizPage() {
 	const { launchAttempt, attemptModal } = useAttemptLauncher();
 	const [questionLayout, setQuestionLayout] = useQuestionDisplayLayout();
 	const { isAnswerVisible, cardProps } = usePinnedQuestions();
-	const [settingsOpen, setSettingsOpen] = useState(false);
 	const [roadmapOpen, setRoadmapOpen] = useState(false);
 	const [mergeOpen, setMergeOpen] = useState(false);
-	const [attemptsPage, setAttemptsPage] = useState(1);
+	const [attemptsPager, setAttemptsPager] = useState({ quizId: id, page: 1 });
+	const attemptsPage = attemptsPager.quizId === id ? attemptsPager.page : 1;
+	const setAttemptsPage = (page) => setAttemptsPager({ quizId: id, page });
 	const [expandAll, setExpandAll] = useState(false);
+	const [titleDraft, setTitleDraft] = useState(null);
 
 	const { data, isLoading, isError, refetch } = useQuery({
 		queryKey: ['quizzes', 'summary', id],
@@ -145,6 +148,7 @@ export default function QuizPage() {
 		() => paginateClient(attempts, attemptsPage, ATTEMPTS_PAGE_SIZE),
 		[attempts, attemptsPage]
 	);
+	if (pagedAttempts.page !== attemptsPage) setAttemptsPage(pagedAttempts.page);
 	const mergeCandidates = useMemo(() => {
 		const list = normalizeQuizList(quizListData);
 		if (list.length) return list;
@@ -191,14 +195,6 @@ export default function QuizPage() {
 		return map;
 	}, [orderedQuestions]);
 
-	useEffect(() => {
-		setAttemptsPage(1);
-	}, [id]);
-
-	useEffect(() => {
-		if (pagedAttempts.page !== attemptsPage) setAttemptsPage(pagedAttempts.page);
-	}, [pagedAttempts.page, attemptsPage]);
-
 	const handleHeaderAttempt = () => {
 		if (!viewingSectionLayout) {
 			launchAttempt(quiz, { questions: orderedQuestions });
@@ -224,6 +220,27 @@ export default function QuizPage() {
 			toast.success(`Exported ${filename}`);
 		} catch (error) {
 			toast.error(error?.message || 'Could not export quiz JSON.');
+		}
+	};
+
+	const startTitleEdit = () => {
+		if (!quiz) return;
+		setTitleDraft(quiz.quiz_title || '');
+	};
+
+	const saveTitleEdit = async () => {
+		if (titleDraft == null) return;
+		const next = titleDraft.trim();
+		setTitleDraft(null);
+		if (!next || next === quiz?.quiz_title) return;
+		const uuid = quiz?.uuid || quiz?.quiz_id || id;
+		if (!uuid) return;
+		try {
+			await put(`/quizzes/quiz/${uuid}/`, { quiz_title: next });
+			await invalidateQuizQueries();
+			toast.success('Quiz title updated.');
+		} catch {
+			toast.error('Could not update quiz title.');
 		}
 	};
 
@@ -272,7 +289,7 @@ export default function QuizPage() {
 			{attemptModal}
 			<PageHeader
 				title={
-					<span className="inline-flex items-center gap-2.5">
+					<span className="flex w-full min-w-0 items-center gap-2.5">
 						{quiz.tag_color && (
 							<span
 								className="inline-block h-3 w-3 shrink-0 rounded-full"
@@ -280,7 +297,35 @@ export default function QuizPage() {
 								aria-hidden
 							/>
 						)}
-						{quiz.quiz_title}
+						{titleDraft == null ? (
+							<span
+								className="cursor-text"
+								title="Double-click to rename"
+								onDoubleClick={startTitleEdit}
+							>
+								{quiz.quiz_title}
+							</span>
+						) : (
+							<input
+								autoFocus
+								value={titleDraft}
+								aria-label="Quiz title"
+								onChange={(e) => setTitleDraft(e.target.value)}
+								onBlur={saveTitleEdit}
+								onFocus={(e) => e.currentTarget.select()}
+								onKeyDown={(e) => {
+									if (e.key === 'Enter') {
+										e.preventDefault();
+										e.currentTarget.blur();
+									} else if (e.key === 'Escape') {
+										e.preventDefault();
+										setTitleDraft(null);
+									}
+								}}
+								style={{ font: 'inherit' }}
+								className="text-fg min-w-0 flex-1 bg-transparent p-0 outline-none"
+							/>
+						)}
 					</span>
 				}
 				icon={BookOpen}
@@ -291,16 +336,6 @@ export default function QuizPage() {
 				}`}
 				actions={
 					<div className="flex items-center gap-1.5 sm:gap-2">
-						<Button
-							variant="ghost"
-							size="icon"
-							className="cursor-pointer"
-							aria-label="Quiz settings"
-							title="Quiz settings"
-							onClick={() => setSettingsOpen(true)}
-						>
-							<SlidersHorizontal size={16} />
-						</Button>
 						<Button
 							variant="ghost"
 							size="icon"
@@ -356,11 +391,10 @@ export default function QuizPage() {
 				}
 			/>
 
-			<PersistedQuizSettingsModal
+			<PersistedQuizSettingsPanel
 				quiz={settingsQuiz}
-				open={settingsOpen}
-				onClose={() => setSettingsOpen(false)}
 				onSaved={() => refetch()}
+				className="mb-8"
 			/>
 			<CreateRoadmapFromQuizModal
 				open={roadmapOpen}
@@ -478,6 +512,12 @@ export default function QuizPage() {
 										String(question.worked_solution || question.workedSolution || '').trim() ||
 										String(question.source_citation || '').trim()
 								);
+
+								const isMcq =
+									!codeQuiz &&
+									!diagramQuiz &&
+									!isSequence(question.question_type) &&
+									!isIdentification(question.question_type);
 
 								const hasHiddenContent =
 									codeQuiz ||
@@ -611,6 +651,74 @@ export default function QuizPage() {
 													</div>
 												)}
 
+												{isMcq && choices.length > 0 && (
+													<div>
+														<p className="text-muted mb-1.5 text-[0.65rem] font-medium tracking-wider uppercase">
+															Correct answer
+														</p>
+														<ul className="space-y-1.5">
+															{choices.map((choice, ci) => {
+																const {
+																	text: choiceText,
+																	image: choiceImage,
+																	id: choiceId
+																} = getChoiceData(choice);
+																const isCorrectChoice = answersEqual(
+																	choiceText,
+																	resolveCorrectAnswer(question),
+																	{
+																		mathematical: math,
+																		questionType: question.question_type
+																	}
+																);
+																return (
+																	<li
+																		key={choiceId ?? ci}
+																		className={cn(
+																			'flex max-w-full min-w-0 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium',
+																			isCorrectChoice
+																				? 'bg-success/15 text-success'
+																				: 'bg-surface-2 text-muted',
+																			math ? 'text-left' : 'text-center'
+																		)}
+																	>
+																		{isCorrectChoice && (
+																			<Check size={14} className="shrink-0" aria-hidden />
+																		)}
+																		<div
+																			className={cn(
+																				'min-w-0 flex-1',
+																				math && 'overflow-x-auto'
+																			)}
+																		>
+																			{choiceImage && (
+																				<img
+																					src={
+																						resolveQuizImageSrc(choiceImage) ||
+																						choiceImage
+																					}
+																					alt=""
+																					className="mx-auto mb-2 max-h-20 rounded-md object-cover"
+																				/>
+																			)}
+																			{math ? (
+																				<MathRenderer
+																					expression={choiceText}
+																					displayMode={false}
+																				/>
+																			) : (
+																				<span className="break-words wrap-anywhere">
+																					{choiceText}
+																				</span>
+																			)}
+																		</div>
+																	</li>
+																);
+															})}
+														</ul>
+													</div>
+												)}
+
 											{diagramQuiz && diagramSpec?.expected_code?.trim() && (
 												<div className="space-y-2">
 													<DiagramPreview code={diagramSpec.expected_code} />
@@ -726,8 +834,15 @@ export default function QuizPage() {
 												</div>
 												<div className="flex justify-between gap-2">
 													<span className="text-muted">Scope</span>
-													<span className="text-fg truncate" title={scope}>
-														{scope}
+													<span className="flex min-w-0 items-center gap-1.5">
+														{attempt.practice && (
+															<Badge tone="accent" className="shrink-0 text-[10px]">
+																Practice
+															</Badge>
+														)}
+														<span className="text-fg truncate" title={scope}>
+															{scope}
+														</span>
 													</span>
 												</div>
 												<div className="flex justify-between gap-2">

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import {
@@ -33,7 +33,7 @@ import CreateRoadmapFromQuizModal from '../components/roadmap/CreateRoadmapFromQ
 import RoadmapActivityStrip from '../components/roadmap/RoadmapActivityStrip';
 import { Button, CoverCard, Modal, EmptyState, LoadingScreen, Pagination } from '../components/ui';
 import MergeQuizzesModal from '../components/quiz/MergeQuizzesModal';
-import { PersistedQuizSettingsModal } from '../components/quiz/QuizSettingsModal';
+import { PersistedQuizSettingsPanel } from '../components/quiz/QuizSettingsModal';
 import { useAttemptLauncher } from '../components/quiz/useAttemptLauncher';
 import { paginateClient } from '../hooks/useListControls';
 
@@ -66,10 +66,20 @@ export default function QuizzesPage() {
 		() => quizList.filter((q) => selected.has(String(q.uuid || q.quiz_id))),
 		[quizList, selected]
 	);
+	const activeSettingsQuiz = useMemo(() => {
+		const settingsId = settingsQuiz
+			? String(settingsQuiz.uuid || settingsQuiz.quiz_id || settingsQuiz.id)
+			: null;
+		if (settingsId) {
+			const current = quizList.find(
+				(q) => String(q.uuid || q.quiz_id || q.id) === settingsId
+			);
+			if (current) return current;
+		}
+		return quizList[0] || null;
+	}, [settingsQuiz, quizList]);
 
-	useEffect(() => {
-		if (paged.page !== page) setPage(paged.page);
-	}, [paged.page, page]);
+	if (paged.page !== page) setPage(paged.page);
 
 	const removeMutation = useMutation({
 		mutationFn: (uuid) => del(`/quizzes/quiz/${uuid}/`),
@@ -125,6 +135,15 @@ export default function QuizzesPage() {
 					</div>
 				}
 			/>
+
+			{activeSettingsQuiz && (
+				<PersistedQuizSettingsPanel
+					key={activeSettingsQuiz.uuid || activeSettingsQuiz.quiz_id || activeSettingsQuiz.id}
+					quiz={activeSettingsQuiz}
+					hint="Settings save automatically. Use any quiz’s settings action to switch which quiz this panel edits."
+					className="mb-6"
+				/>
+			)}
 
 			{!Array.isArray(quizList) || quizList.length === 0 ? (
 				<EmptyState
@@ -241,12 +260,6 @@ export default function QuizzesPage() {
 					/>
 				</>
 			)}
-
-			<PersistedQuizSettingsModal
-				quiz={settingsQuiz}
-				open={!!settingsQuiz}
-				onClose={() => setSettingsQuiz(null)}
-			/>
 
 			<CreateRoadmapFromQuizModal
 				open={!!roadmapQuiz}

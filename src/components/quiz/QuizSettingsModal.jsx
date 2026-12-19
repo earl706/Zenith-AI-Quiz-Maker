@@ -1,16 +1,23 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+	Dices,
+	GalleryVertical,
+	Lightbulb,
+	List,
+	Shuffle
+} from 'lucide-react';
 
 import { put } from '../../lib/api';
 import { cn } from '../../lib/format';
 import { isExternalOrStaticImageUrl, resolveQuizImageSrc } from '../../lib/quizImages';
 import { invalidateQuizQueries } from '../../lib/resources';
 import { toast } from '../../stores/toastStore';
-import { Button, Input, Modal } from '../ui';
+import { Button, Card, CardBody, IconChoice, Input, Modal } from '../ui';
 import {
 	QUIZ_TAG_COLORS,
 	ImageDropzone,
-	PerQuestionTimerSettings,
-	ToggleChip
+	PerQuestionTimerDetails,
+	PerQuestionTimerToggle
 } from './quizAuthoringUi';
 import { PER_QUESTION_TIMER_DEFAULT, clampPerQuestionSeconds } from './quizHelpers';
 
@@ -24,14 +31,11 @@ async function fileToBase64(file) {
 }
 
 /**
- * Shared quiz settings fields (Create / Edit / detail / list).
- * Parent owns values; this modal only renders UI + optional image preview.
+ * Controlled quiz settings fields shared by inline panels on Create / Edit /
+ * Quiz detail / Quizzes list / attempt retake. Title, cover image, and tag
+ * swatches keep their existing inputs; type/options/timer use IconChoice.
  */
-export default function QuizSettingsModal({
-	open,
-	onClose,
-	title = 'Quiz settings',
-	hint = null,
+export function QuizSettingsFields({
 	quizTitle,
 	onQuizTitleChange,
 	quizImagePreview,
@@ -53,8 +57,8 @@ export default function QuizSettingsModal({
 	onAnswerSuggestionsEnabledChange,
 	selectedColor,
 	onSelectedColorChange,
-	disabled = false,
-	footer = null
+	showTitle = true,
+	disabled = false
 }) {
 	const [imagePreview, setImagePreview] = useState(null);
 
@@ -65,13 +69,8 @@ export default function QuizSettingsModal({
 
 	return (
 		<>
-			<Modal open={open} onClose={onClose} title={title} size="md" footer={footer}>
-				<div className="space-y-3">
-					{hint && (
-						<p className="border-primary/20 bg-primary/5 text-fg rounded-md border px-3 py-2 text-xs leading-relaxed">
-							{hint}
-						</p>
-					)}
+			<div className="space-y-3 pt-6">
+				{showTitle && (
 					<Input
 						label="Title"
 						value={quizTitle}
@@ -79,78 +78,81 @@ export default function QuizSettingsModal({
 						className="py-1.5"
 						disabled={disabled}
 					/>
+				)}
 
-					<ImageDropzone
-						preview={quizImagePreview}
-						compact
-						label="Cover image"
-						onPreview={openImagePreview}
-						urlValue={quizImageUrl}
-						onUrlChange={onQuizCoverUrlChange}
-						onClear={onClearQuizImage}
-						onChange={onQuizImageUpload}
-					/>
+				<ImageDropzone
+					preview={quizImagePreview}
+					compact
+					label="Cover image"
+					onPreview={openImagePreview}
+					urlValue={quizImageUrl}
+					onUrlChange={onQuizCoverUrlChange}
+					onClear={onClearQuizImage}
+					onChange={onQuizImageUpload}
+				/>
 
+				<div className="flex flex-wrap items-start gap-3">
 					<div>
 						<p className="text-fg mb-1.5 text-xs font-medium">Type</p>
-						<div className="flex gap-1.5">
-							{['list', 'flashcard'].map((t) => (
-								<button
-									key={t}
-									type="button"
-									disabled={disabled}
-									className={cn(
-										'flex-1 cursor-pointer rounded-md px-2 py-1.5 text-xs font-medium capitalize transition',
-										quizType === t
-											? 'bg-primary text-primary-fg'
-											: 'bg-surface-2 text-fg hover:bg-line',
-										disabled && 'cursor-not-allowed opacity-60'
-									)}
-									onClick={() => onQuizTypeChange?.(t)}
-								>
-									{t}
-								</button>
-							))}
+						<div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Quiz type">
+							<IconChoice
+								selected={quizType === 'list'}
+								disabled={disabled}
+								icon={List}
+								label="List"
+								onClick={() => onQuizTypeChange?.('list')}
+							/>
+							<IconChoice
+								selected={quizType === 'flashcard'}
+								disabled={disabled}
+								icon={GalleryVertical}
+								label="Flashcard"
+								onClick={() => onQuizTypeChange?.('flashcard')}
+							/>
 						</div>
 					</div>
 
-					<div className="flex flex-col flex-nowrap gap-1.5">
-						<ToggleChip
-							active={randomQuestionOrder}
-							onClick={() => !disabled && onRandomQuestionOrderChange?.(!randomQuestionOrder)}
-							className={disabled ? 'pointer-events-none opacity-60' : undefined}
-						>
-							Shuffle questions
-						</ToggleChip>
-						<ToggleChip
-							active={randomQuestionChoices}
-							onClick={() => !disabled && onRandomQuestionChoicesChange?.(!randomQuestionChoices)}
-							className={disabled ? 'pointer-events-none opacity-60' : undefined}
-						>
-							Shuffle choices
-						</ToggleChip>
-						<ToggleChip
-							active={answerSuggestionsEnabled}
-							onClick={() =>
-								!disabled && onAnswerSuggestionsEnabledChange?.(!answerSuggestionsEnabled)
-							}
-							className={disabled ? 'pointer-events-none opacity-60' : undefined}
-						>
-							Answer suggestions
-						</ToggleChip>
+					<div>
+						<p className="text-fg mb-1.5 text-xs font-medium">Options</p>
+						<div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Quiz options">
+							<IconChoice
+								selected={!!randomQuestionOrder}
+								disabled={disabled}
+								icon={Shuffle}
+								label="Shuffle questions"
+								ariaLabel="Shuffle questions"
+								onClick={() => onRandomQuestionOrderChange?.(!randomQuestionOrder)}
+							/>
+							<IconChoice
+								selected={!!randomQuestionChoices}
+								disabled={disabled}
+								icon={Dices}
+								label="Shuffle choices"
+								ariaLabel="Shuffle choices"
+								onClick={() => onRandomQuestionChoicesChange?.(!randomQuestionChoices)}
+							/>
+							<IconChoice
+								selected={!!answerSuggestionsEnabled}
+								disabled={disabled}
+								icon={Lightbulb}
+								label="Answer suggestions"
+								ariaLabel="Answer suggestions"
+								onClick={() =>
+									onAnswerSuggestionsEnabledChange?.(!answerSuggestionsEnabled)
+								}
+							/>
+						</div>
 					</div>
 
-					<PerQuestionTimerSettings
+					<PerQuestionTimerToggle
 						enabled={perQuestionTimerEnabled}
 						onEnabledChange={onPerQuestionTimerEnabledChange}
-						seconds={perQuestionTimeSeconds}
-						onSecondsChange={onPerQuestionTimeSecondsChange}
 						disabled={disabled}
 					/>
 
 					<div>
 						<p className="text-fg mb-1.5 text-xs font-medium">Tag</p>
-						<div className="grid grid-cols-8 gap-1.5">
+						<div className="flex flex-wrap gap-1.5">
 							{QUIZ_TAG_COLORS.map((color) => (
 								<button
 									key={color.hex}
@@ -160,7 +162,7 @@ export default function QuizSettingsModal({
 									disabled={disabled}
 									onClick={() => onSelectedColorChange?.(color.hex)}
 									className={cn(
-										'h-5 w-5 cursor-pointer rounded-full border transition',
+										'h-5 w-5 shrink-0 cursor-pointer rounded-full border transition',
 										selectedColor === color.hex
 											? 'border-fg ring-primary/40 scale-110 ring-2'
 											: 'border-line hover:scale-105',
@@ -172,7 +174,14 @@ export default function QuizSettingsModal({
 						</div>
 					</div>
 				</div>
-			</Modal>
+
+				<PerQuestionTimerDetails
+					enabled={perQuestionTimerEnabled}
+					seconds={perQuestionTimeSeconds}
+					onSecondsChange={onPerQuestionTimeSecondsChange}
+					disabled={disabled}
+				/>
+			</div>
 
 			<Modal
 				open={!!imagePreview}
@@ -190,6 +199,27 @@ export default function QuizSettingsModal({
 				)}
 			</Modal>
 		</>
+	);
+}
+
+/** Inline always-visible settings card used in page flow (never a modal). */
+export function QuizSettingsPanel({ hint = null, footer = null, children, className }) {
+	return (
+		<Card className={cn('overflow-hidden', className)}>
+			<CardBody className="space-y-3 p-4">
+				{hint && (
+					<p className="border-primary/20 bg-primary/5 text-fg rounded-md border px-3 py-2 text-xs leading-relaxed">
+						{hint}
+					</p>
+				)}
+				{children}
+				{footer && (
+					<div className="border-line flex flex-wrap items-center justify-end gap-2 border-t pt-3">
+						{footer}
+					</div>
+				)}
+			</CardBody>
+		</Card>
 	);
 }
 
@@ -232,37 +262,142 @@ function draftFromQuiz(quiz, preferSettings = null) {
 	};
 }
 
+async function buildPersistedPayload(draft) {
+	const payload = {
+		quiz_title: String(draft.quizTitle || '').trim() || 'Untitled quiz',
+		tag_color: draft.selectedColor,
+		flashcard_quiz: draft.quizType === 'flashcard',
+		random_question_order: !!draft.randomQuestionOrder,
+		per_question_timer_enabled: !!draft.perQuestionTimerEnabled,
+		per_question_time_seconds: clampPerQuestionSeconds(
+			draft.perQuestionTimeSeconds,
+			PER_QUESTION_TIMER_DEFAULT
+		),
+		answer_suggestions_enabled: !!draft.answerSuggestionsEnabled,
+		random_choices_all: !!draft.randomQuestionChoices
+	};
+
+	if (draft.quizImage) {
+		payload.quiz_image = await fileToBase64(draft.quizImage);
+		payload.quiz_image_url = '';
+	} else if (draft.quizImageUrl) {
+		payload.quiz_image = null;
+		payload.quiz_image_url = draft.quizImageUrl;
+	} else if (draft.imageCleared) {
+		payload.quiz_image = null;
+		payload.quiz_image_url = '';
+	} else if (draft.originalCover && isExternalOrStaticImageUrl(draft.originalCover)) {
+		payload.quiz_image = null;
+		payload.quiz_image_url = draft.originalCover;
+	}
+	return payload;
+}
+
 /**
- * Settings modal that loads from a quiz row and PUTs quiz-level settings.
- * Shuffle-choices uses write-only random_choices_all (bulk DB update) — no
- * detail hydrate and no nested questions payload.
- *
- * preferSettings — optional { flashcard, random_question_order, per_question_timer }
- *   turns those options on when opening (e.g. roadmap mastery gates).
+ * Inline persisted quiz settings panel. Every change auto-saves immediately
+ * via PUT and invalidates quiz queries, reporting save errors via toast.
+ * Optional footer continue button flushes any pending save first.
  */
-export function PersistedQuizSettingsModal({
+export function PersistedQuizSettingsPanel(props) {
+	const quizKey = props.quiz?.uuid || props.quiz?.quiz_id || props.quiz?.id || '';
+	return <PersistedQuizSettingsPanelInner key={quizKey} {...props} />;
+}
+
+function PersistedQuizSettingsPanelInner({
 	quiz,
-	open,
-	onClose,
-	onSaved,
-	title = 'Quiz settings',
 	hint = null,
-	submitLabel = 'Save changes',
-	preferSettings = null
+	preferSettings = null,
+	onSaved,
+	onContinue = null,
+	continueLabel = 'Save & continue',
+	disabled = false,
+	className
 }) {
 	const [draft, setDraft] = useState(() => draftFromQuiz(quiz, preferSettings));
 	const [saving, setSaving] = useState(false);
+	const draftRef = useRef(draft);
+	const lastSavedKeyRef = useRef('');
+	const pendingDraftRef = useRef(null);
+	const loopRef = useRef(null);
+	const savedPayloadRef = useRef(null);
+	const onSavedRef = useRef(onSaved);
+	const quizRef = useRef(quiz);
 
 	useEffect(() => {
-		if (open && quiz) setDraft(draftFromQuiz(quiz, preferSettings));
-	}, [open, quiz, preferSettings]);
+		onSavedRef.current = onSaved;
+		quizRef.current = quiz;
+	}, [onSaved, quiz]);
+
+	const persistSnapshot = useCallback(async (snapshot) => {
+		const currentQuiz = quizRef.current;
+		const uuid = currentQuiz?.uuid || currentQuiz?.quiz_id;
+		if (!uuid) return null;
+		const payload = await buildPersistedPayload(snapshot);
+		const key = JSON.stringify({
+			...payload,
+			quiz_image: payload.quiz_image ? '[img]' : null
+		});
+		if (key === lastSavedKeyRef.current) return payload;
+		await put(`/quizzes/quiz/${uuid}/`, payload);
+		lastSavedKeyRef.current = key;
+		savedPayloadRef.current = payload;
+		await invalidateQuizQueries();
+		onSavedRef.current?.(payload);
+		return payload;
+	}, []);
+
+	const queueSave = useCallback(
+		(snapshot) => {
+			if (!snapshot) {
+				return Promise.resolve({ ok: true, payload: savedPayloadRef.current });
+			}
+			pendingDraftRef.current = snapshot;
+			if (loopRef.current) return loopRef.current;
+			const run = (async () => {
+				setSaving(true);
+				let ok = true;
+				try {
+					while (pendingDraftRef.current) {
+						const next = pendingDraftRef.current;
+						pendingDraftRef.current = null;
+						try {
+							await persistSnapshot(next);
+						} catch {
+							ok = false;
+							pendingDraftRef.current = null;
+							toast.error('Could not save quiz settings.');
+							break;
+						}
+					}
+					return { ok, payload: savedPayloadRef.current };
+				} finally {
+					loopRef.current = null;
+					setSaving(false);
+				}
+			})();
+			loopRef.current = run;
+			return run;
+		},
+		[persistSnapshot]
+	);
+
+	const updateDraft = useCallback(
+		(updater, { save = true } = {}) => {
+			const prev = draftRef.current;
+			const next = typeof updater === 'function' ? updater(prev) : { ...prev, ...updater };
+			draftRef.current = next;
+			setDraft(next);
+			if (save) queueSave(next);
+		},
+		[queueSave]
+	);
 
 	const handleQuizImageUpload = (event) => {
 		const file = event.target.files?.[0];
 		if (!file) return;
 		const reader = new FileReader();
 		reader.onload = (e) => {
-			setDraft((d) => ({
+			updateDraft((d) => ({
 				...d,
 				quizImage: file,
 				quizImageUrl: '',
@@ -275,7 +410,7 @@ export function PersistedQuizSettingsModal({
 
 	const setQuizCoverUrl = (url) => {
 		const trimmed = String(url || '').trim();
-		setDraft((d) => ({
+		updateDraft((d) => ({
 			...d,
 			quizImage: null,
 			quizImageUrl: trimmed,
@@ -286,7 +421,7 @@ export function PersistedQuizSettingsModal({
 	};
 
 	const clearQuizImage = () => {
-		setDraft((d) => ({
+		updateDraft((d) => ({
 			...d,
 			quizImage: null,
 			quizImageUrl: '',
@@ -296,89 +431,55 @@ export function PersistedQuizSettingsModal({
 		}));
 	};
 
-	const handleSave = useCallback(async () => {
-		const uuid = quiz?.uuid || quiz?.quiz_id;
-		if (!uuid) return;
-		try {
-			setSaving(true);
-			const payload = {
-				quiz_title: draft.quizTitle.trim() || 'Untitled quiz',
-				tag_color: draft.selectedColor,
-				flashcard_quiz: draft.quizType === 'flashcard',
-				random_question_order: draft.randomQuestionOrder,
-				per_question_timer_enabled: draft.perQuestionTimerEnabled,
-				per_question_time_seconds: clampPerQuestionSeconds(
-					draft.perQuestionTimeSeconds,
-					PER_QUESTION_TIMER_DEFAULT
-				),
-				answer_suggestions_enabled: draft.answerSuggestionsEnabled,
-				random_choices_all: draft.randomQuestionChoices
-			};
+	const handleContinue = async () => {
+		const result = await queueSave(draftRef.current);
+		if (!result?.ok) return;
+		onContinue?.(result.payload ?? savedPayloadRef.current);
+	};
 
-			if (draft.quizImage) {
-				payload.quiz_image = await fileToBase64(draft.quizImage);
-				payload.quiz_image_url = '';
-			} else if (draft.quizImageUrl) {
-				payload.quiz_image = null;
-				payload.quiz_image_url = draft.quizImageUrl;
-			} else if (draft.imageCleared) {
-				payload.quiz_image = null;
-				payload.quiz_image_url = '';
-			} else if (draft.originalCover && isExternalOrStaticImageUrl(draft.originalCover)) {
-				payload.quiz_image = null;
-				payload.quiz_image_url = draft.originalCover;
-			}
-
-			await put(`/quizzes/quiz/${uuid}/`, payload);
-			await invalidateQuizQueries();
-			toast.success('Quiz settings saved.');
-			onSaved?.(payload);
-			onClose?.();
-		} catch {
-			toast.error('Could not save quiz settings.');
-		} finally {
-			setSaving(false);
-		}
-	}, [draft, quiz, onClose, onSaved]);
-
-	if (!quiz) return null;
+	const footer = onContinue ? (
+		<Button className="w-full cursor-pointer sm:w-auto" loading={saving} onClick={handleContinue}>
+			{continueLabel}
+		</Button>
+	) : null;
 
 	return (
-		<QuizSettingsModal
-			open={open}
-			onClose={onClose}
-			title={title}
-			hint={hint}
-			quizTitle={draft.quizTitle}
-			onQuizTitleChange={(v) => setDraft((d) => ({ ...d, quizTitle: v }))}
-			quizImagePreview={draft.quizImagePreview}
-			quizImageUrl={draft.quizImageUrl}
-			onQuizImageUpload={handleQuizImageUpload}
-			onQuizCoverUrlChange={setQuizCoverUrl}
-			onClearQuizImage={clearQuizImage}
-			quizType={draft.quizType}
-			onQuizTypeChange={(v) => setDraft((d) => ({ ...d, quizType: v }))}
-			randomQuestionOrder={draft.randomQuestionOrder}
-			onRandomQuestionOrderChange={(v) => setDraft((d) => ({ ...d, randomQuestionOrder: v }))}
-			randomQuestionChoices={draft.randomQuestionChoices}
-			onRandomQuestionChoicesChange={(v) => setDraft((d) => ({ ...d, randomQuestionChoices: v }))}
-			perQuestionTimerEnabled={draft.perQuestionTimerEnabled}
-			onPerQuestionTimerEnabledChange={(v) =>
-				setDraft((d) => ({ ...d, perQuestionTimerEnabled: v }))
-			}
-			perQuestionTimeSeconds={draft.perQuestionTimeSeconds}
-			onPerQuestionTimeSecondsChange={(v) => setDraft((d) => ({ ...d, perQuestionTimeSeconds: v }))}
-			answerSuggestionsEnabled={draft.answerSuggestionsEnabled}
-			onAnswerSuggestionsEnabledChange={(v) =>
-				setDraft((d) => ({ ...d, answerSuggestionsEnabled: v }))
-			}
-			selectedColor={draft.selectedColor}
-			onSelectedColorChange={(v) => setDraft((d) => ({ ...d, selectedColor: v }))}
-			footer={
-				<Button className="w-full cursor-pointer sm:w-auto" loading={saving} onClick={handleSave}>
-					{submitLabel}
-				</Button>
-			}
-		/>
+		<QuizSettingsPanel hint={hint} footer={footer} className={className}>
+			<QuizSettingsFields
+				showTitle={false}
+				quizTitle={draft.quizTitle}
+				onQuizTitleChange={(v) => updateDraft((d) => ({ ...d, quizTitle: v }))}
+				quizImagePreview={draft.quizImagePreview}
+				quizImageUrl={draft.quizImageUrl}
+				onQuizImageUpload={handleQuizImageUpload}
+				onQuizCoverUrlChange={setQuizCoverUrl}
+				onClearQuizImage={clearQuizImage}
+				quizType={draft.quizType}
+				onQuizTypeChange={(v) => updateDraft((d) => ({ ...d, quizType: v }))}
+				randomQuestionOrder={draft.randomQuestionOrder}
+				onRandomQuestionOrderChange={(v) =>
+					updateDraft((d) => ({ ...d, randomQuestionOrder: v }))
+				}
+				randomQuestionChoices={draft.randomQuestionChoices}
+				onRandomQuestionChoicesChange={(v) =>
+					updateDraft((d) => ({ ...d, randomQuestionChoices: v }))
+				}
+				perQuestionTimerEnabled={draft.perQuestionTimerEnabled}
+				onPerQuestionTimerEnabledChange={(v) =>
+					updateDraft((d) => ({ ...d, perQuestionTimerEnabled: v }))
+				}
+				perQuestionTimeSeconds={draft.perQuestionTimeSeconds}
+				onPerQuestionTimeSecondsChange={(v) =>
+					updateDraft((d) => ({ ...d, perQuestionTimeSeconds: v }))
+				}
+				answerSuggestionsEnabled={draft.answerSuggestionsEnabled}
+				onAnswerSuggestionsEnabledChange={(v) =>
+					updateDraft((d) => ({ ...d, answerSuggestionsEnabled: v }))
+				}
+				selectedColor={draft.selectedColor}
+				onSelectedColorChange={(v) => updateDraft((d) => ({ ...d, selectedColor: v }))}
+				disabled={disabled}
+			/>
+		</QuizSettingsPanel>
 	);
 }

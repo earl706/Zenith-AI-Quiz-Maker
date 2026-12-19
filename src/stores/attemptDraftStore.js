@@ -27,7 +27,10 @@ export function buildAttemptDraftKey(quizId, scope) {
 	const base = picked.length
 		? `${quizId}|${sections}|${shuffle}|${reverse}|${mc}|${sample}|q${picked.join('-')}`
 		: `${quizId}|${sections}|${shuffle}|${reverse}|${mc}|${sample}`;
-	return scope?.studyMode ? `${base}|s1` : base;
+	let key = base;
+	if (scope?.practice) key += '|p1';
+	if (scope?.studyMode) key += '|s1';
+	return key;
 }
 
 export function buildAttemptPath(quizId, scope) {
@@ -39,7 +42,8 @@ export function buildAttemptPath(quizId, scope) {
 		questionIds: scope?.questionIds ?? [],
 		studyMode: !!scope?.studyMode,
 		reverse: !!scope?.reverse,
-		asMultipleChoice: !!scope?.asMultipleChoice
+		asMultipleChoice: !!scope?.asMultipleChoice,
+		practice: !!scope?.practice
 	})}`;
 }
 
@@ -57,7 +61,8 @@ function normalizeScope(scope) {
 		questionIds: [...(scope?.questionIds || [])],
 		studyMode: !!scope?.studyMode,
 		reverse: !!scope?.reverse,
-		asMultipleChoice: !!scope?.asMultipleChoice
+		asMultipleChoice: !!scope?.asMultipleChoice,
+		practice: !!scope?.practice
 	};
 }
 

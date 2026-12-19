@@ -24,6 +24,7 @@ export const useUIStore = create((set) => ({
 	sidebarCollapsed: typeof window !== 'undefined' ? readCollapsed() : false,
 	paletteOpen: false,
 	shortcutsOpen: false,
+	attemptFocusMode: false,
 
 	toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
 	closeSidebar: () => set({ sidebarOpen: false }),
@@ -50,5 +51,8 @@ export const useUIStore = create((set) => ({
 		set((s) => ({
 			shortcutsOpen: !s.shortcutsOpen,
 			paletteOpen: s.shortcutsOpen ? s.paletteOpen : false
-		}))
+		})),
+	setAttemptFocusMode: (attemptFocusMode) =>
+		set({ attemptFocusMode: Boolean(attemptFocusMode) }),
+	toggleAttemptFocusMode: () => set((s) => ({ attemptFocusMode: !s.attemptFocusMode }))
 }));

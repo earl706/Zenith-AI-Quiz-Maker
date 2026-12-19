@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { List, LogOut, Pause, Play, SlidersHorizontal } from 'lucide-react';
+import {
+	Focus,
+	List,
+	LogOut,
+	Minimize2,
+	Pause,
+	Play,
+	SlidersHorizontal
+} from 'lucide-react';
 
 import { resolveQuizImageSrc } from '../../lib/quizImages';
 import { Button, Card, Modal, ProgressRing } from '../ui';
@@ -18,7 +26,13 @@ export default function AttemptStatusPanel({
 	quizImage = null,
 	submitButtonRef = null,
 	shortcutsEnabled = true,
-	exitDiscardsDraft = false
+	exitDiscardsDraft = false,
+	focusMode = false,
+	onToggleFocusMode = null,
+	exitLabel = 'Exit quiz',
+	practiceMode = false,
+	onPracticeAgain = null,
+	onDonePractice = null
 }) {
 	const [confirmOpen, setConfirmOpen] = useState(false);
 	const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
@@ -55,6 +69,14 @@ export default function AttemptStatusPanel({
 		onExit?.();
 	}, [onExit]);
 
+	const hasOpenModal = useCallback(
+		() => typeof document !== 'undefined' && !!document.querySelector('[role="dialog"][aria-modal="true"]'),
+		[]
+	);
+
+	const isEditableTarget = (target) =>
+		!!target?.closest?.('input, textarea, select, [contenteditable="true"]');
+
 	useEffect(() => {
 		const onKey = (event) => {
 			if (event.nativeEvent?.isComposing) return;
@@ -72,12 +94,30 @@ export default function AttemptStatusPanel({
 
 			if (!shortcutsEnabled) return;
 
+			if (hasOpenModal()) return;
+
 			if (showResults) {
+				if (practiceMode) {
+					if (
+						event.key === 'Enter' &&
+						!event.shiftKey &&
+						!event.metaKey &&
+						!event.ctrlKey &&
+						!isEditableTarget(event.target) &&
+						onPracticeAgain
+					) {
+						event.preventDefault();
+						event.stopPropagation();
+						onPracticeAgain();
+					}
+					return;
+				}
 				if (
 					event.key === 'Enter' &&
 					!event.shiftKey &&
 					!event.metaKey &&
 					!event.ctrlKey &&
+					!isEditableTarget(event.target) &&
 					onRetakeSame
 				) {
 					event.preventDefault();
@@ -104,7 +144,19 @@ export default function AttemptStatusPanel({
 			if (event.key !== 'Escape' || event.nativeEvent?.isComposing) return;
 			if (confirmOpen || exitConfirmOpen) return;
 			if (event.defaultPrevented) return;
-			if (!shortcutsEnabled || !onExit) return;
+			if (!shortcutsEnabled) return;
+			if (hasOpenModal()) return;
+			if (showResults && practiceMode && onDonePractice) {
+				event.preventDefault();
+				onDonePractice();
+				return;
+			}
+			if (focusMode && onToggleFocusMode) {
+				event.preventDefault();
+				onToggleFocusMode();
+				return;
+			}
+			if (!onExit) return;
 			event.preventDefault();
 			requestExit();
 		};
@@ -117,16 +169,36 @@ export default function AttemptStatusPanel({
 		confirmOpen,
 		confirmSubmit,
 		exitConfirmOpen,
+		focusMode,
+		hasOpenModal,
 		onExit,
 		onRetakeSame,
+		onToggleFocusMode,
 		requestExit,
 		requestSubmit,
 		shortcutsEnabled,
-		showResults
+		showResults,
+		practiceMode,
+		onPracticeAgain,
+		onDonePractice
 	]);
 
 	return (
 		<aside className="flex w-full shrink-0 flex-col gap-3 lg:sticky lg:top-6 lg:w-64 lg:self-start">
+			{onToggleFocusMode && (
+				<Button
+					type="button"
+					variant={focusMode ? 'secondary' : 'ghost'}
+					size="sm"
+					className="w-full cursor-pointer justify-center"
+					aria-pressed={focusMode}
+					title={focusMode ? 'Exit focus mode (Esc)' : 'Enter focus mode'}
+					onClick={onToggleFocusMode}
+				>
+					{focusMode ? <Minimize2 size={14} /> : <Focus size={14} />}
+					{focusMode ? 'Exit focus mode' : 'Focus mode'}
+				</Button>
+			)}
 			{imageSrc && <img src={imageSrc} alt="" className="h-auto w-full object-contain" />}
 
 			{!showResults && (
@@ -164,7 +236,7 @@ export default function AttemptStatusPanel({
 							onClick={requestExit}
 							disabled={submitting}
 						>
-							<LogOut size={14} /> Exit quiz
+							<LogOut size={14} /> {exitLabel}
 						</Button>
 					)}
 				</Card>
@@ -189,7 +261,7 @@ export default function AttemptStatusPanel({
 					)}
 					{onExit && (
 						<Button className="w-full cursor-pointer" variant="ghost" onClick={onExit}>
-							<LogOut size={14} /> Exit quiz
+							<LogOut size={14} /> {exitLabel}
 						</Button>
 					)}
 				</Card>

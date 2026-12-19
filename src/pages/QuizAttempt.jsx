@@ -13,6 +13,7 @@ import {
 	writeAttemptDraft
 } from '../lib/attemptDraftStorage';
 import { toast } from '../stores/toastStore';
+import { useUIStore } from '../stores/uiStore';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Badge, Button, LoadingScreen, Modal } from '../components/ui';
 import { focusCodeEditorIn } from '../components/quiz/CodeQuizEditor';
@@ -20,7 +21,7 @@ import QuestionCard from '../components/quiz/QuestionCard';
 import FlashcardAttempt from '../components/quiz/FlashcardAttempt';
 import QuizResultReview from '../components/quiz/QuizResultReview';
 import AttemptStatusPanel from '../components/quiz/AttemptStatusPanel';
-import { PersistedQuizSettingsModal } from '../components/quiz/QuizSettingsModal';
+import { PersistedQuizSettingsPanel } from '../components/quiz/QuizSettingsModal';
 import QuizQuestionListLayout from '../components/quiz/QuizQuestionListLayout';
 import { useAttemptLauncher } from '../components/quiz/useAttemptLauncher';
 import {
@@ -32,6 +33,7 @@ import { tryFocusMathField } from '../components/quiz/MathFieldInput';
 import {
 	answersById,
 	buildAnswerRecords,
+	buildAttemptQuery,
 	canUseSectionQuestionLayout,
 	countAnswered,
 	extractSubmitError,
@@ -175,7 +177,8 @@ export default function QuizAttempt() {
 	const scope = useMemo(() => parseAttemptScopeFromSearch(location.search), [location.search]);
 	const launchKey = location.state?.attemptLaunchAt;
 	const { launchAttempt, attemptModal } = useAttemptLauncher();
-
+	const attemptFocusMode = useUIStore((s) => s.attemptFocusMode);
+	const setAttemptFocusMode = useUIStore((s) => s.setAttemptFocusMode);
 	const [time, setTime] = useState(0);
 	const [isRunning, setIsRunning] = useState(true);
 	const [paused, setPaused] = useState(false);
@@ -188,12 +191,14 @@ export default function QuizAttempt() {
 	const [sectionScores, setSectionScores] = useState([]);
 	const [roadmapProgress, setRoadmapProgress] = useState(null);
 	const [quizResults, setQuizResults] = useState(false);
-	const [retakeSettingsOpen, setRetakeSettingsOpen] = useState(false);
 	const [resumePromptOpen, setResumePromptOpen] = useState(false);
 	const [pendingDraft, setPendingDraft] = useState(null);
 	const [flashcardDraft, setFlashcardDraft] = useState(null);
 	const [answers, setAnswers] = useState([]);
 	const answersRef = useRef([]);
+	const originReviewRef = useRef(null);
+	const retakeSettingsRef = useRef(null);
+	const abandonDraftPersistRef = useRef(false);
 	const commitAnswers = useCallback((updater) => {
 		setAnswers((prev) => {
 			const next = typeof updater === 'function' ? updater(prev) : updater;
@@ -248,13 +253,23 @@ export default function QuizAttempt() {
 	const visibleQuestionsRef = useRef(visibleQuestions);
 	const questionsRef = useRef(questions);
 	const attemptSnapshotRef = useRef(null);
-	const abandonDraftPersistRef = useRef(false);
-	visibleQuestionsRef.current = visibleQuestions;
-	questionsRef.current = questions;
+
+	useEffect(() => {
+		visibleQuestionsRef.current = visibleQuestions;
+	}, [visibleQuestions]);
+
+	useEffect(() => {
+		questionsRef.current = questions;
+	}, [questions]);
 
 	const handleFlashcardDraftChange = useCallback((next) => {
 		setFlashcardDraft(next);
 	}, []);
+
+	useEffect(() => {
+		setAttemptFocusMode(true);
+		return () => setAttemptFocusMode(false);
+	}, [setAttemptFocusMode]);
 
 	const registerInputRef = useCallback((questionId, el) => {
 		if (el) inputRefs.current.set(questionId, el);
@@ -312,7 +327,6 @@ export default function QuizAttempt() {
 			quizResults ||
 			paused ||
 			quizData.flashcard_quiz ||
-			retakeSettingsOpen ||
 			resumePromptOpen
 		) {
 			return undefined;
@@ -337,12 +351,11 @@ export default function QuizAttempt() {
 		quizResults,
 		paused,
 		quizData.flashcard_quiz,
-		retakeSettingsOpen,
 		resumePromptOpen
 	]);
 
 	useEffect(() => {
-		if (quizResults || retakeSettingsOpen || resumePromptOpen) return undefined;
+		if (quizResults || resumePromptOpen) return undefined;
 		const onKey = (event) => {
 			if (event.nativeEvent?.isComposing) return;
 			if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
@@ -379,16 +392,10 @@ export default function QuizAttempt() {
 		};
 		document.addEventListener('keydown', onKey, true);
 		return () => document.removeEventListener('keydown', onKey, true);
-	}, [quizResults, quizData.flashcard_quiz, retakeSettingsOpen, resumePromptOpen, commitAnswers]);
+	}, [quizResults, quizData.flashcard_quiz, resumePromptOpen, commitAnswers]);
 
 	useEffect(() => {
-		if (
-			quizResults ||
-			paused ||
-			quizData.flashcard_quiz ||
-			retakeSettingsOpen ||
-			resumePromptOpen
-		) {
+		if (quizResults || paused || quizData.flashcard_quiz || resumePromptOpen) {
 			return undefined;
 		}
 		const onKey = (event) => {
@@ -407,7 +414,7 @@ export default function QuizAttempt() {
 		};
 		document.addEventListener('keydown', onKey, true);
 		return () => document.removeEventListener('keydown', onKey, true);
-	}, [quizResults, paused, quizData.flashcard_quiz, retakeSettingsOpen, resumePromptOpen]);
+	}, [quizResults, paused, quizData.flashcard_quiz, resumePromptOpen]);
 
 	const handleQuestionAnswered = useCallback(
 		(questionId, fullyCorrect = false) => {
@@ -480,7 +487,8 @@ export default function QuizAttempt() {
 				full_quiz: scope.fullQuiz,
 				section_ids: scope.fullQuiz ? [] : scope.sectionIds,
 				...(sampleSize ? { question_sample_size: sampleSize } : {}),
-				...(scope.studyMode || scope.asMultipleChoice ? { study_mode: true } : {})
+				...(scope.studyMode || scope.asMultipleChoice ? { study_mode: true } : {}),
+				...(scope.practice ? { practice: true } : {})
 			});
 		} catch (err) {
 			const message = err?.response?.data?.error;
@@ -496,7 +504,8 @@ export default function QuizAttempt() {
 		scope.sample,
 		scope.questionIds,
 		scope.studyMode,
-		scope.asMultipleChoice
+		scope.asMultipleChoice,
+		scope.practice
 	]);
 
 	const applyDraftUi = useCallback(
@@ -556,6 +565,7 @@ export default function QuizAttempt() {
 		async (signal) => {
 			abandonDraftPersistRef.current = false;
 			removeActiveAttemptDraft();
+			setAttemptFocusMode(true);
 			setLoading(true);
 			try {
 				const parsed = await fetchQuizQuestions(signal);
@@ -581,6 +591,9 @@ export default function QuizAttempt() {
 						toast.error('Those questions are not on this quiz.');
 						navigate(`/quizzes/${id}`);
 						return;
+					}
+					if (scope.practice && (scope.shuffle || nextQuiz.random_question_order)) {
+						scopedQuestions = shuffleArray(scopedQuestions);
 					}
 					setQuestionPoolSize(poolSize);
 				} else if (scope.sample) {
@@ -644,6 +657,8 @@ export default function QuizAttempt() {
 			scope.questionIds,
 			scope.reverse,
 			scope.asMultipleChoice,
+			scope.practice,
+			setAttemptFocusMode,
 			startAttempt
 		]
 	);
@@ -728,7 +743,44 @@ export default function QuizAttempt() {
 		[persistAttemptDraft]
 	);
 
+	const restoreOriginReview = useCallback(
+		(snapshot) => {
+			if (!snapshot) return;
+			abandonDraftPersistRef.current = false;
+			setAttemptFocusMode(true);
+			setResumePromptOpen(false);
+			setPendingDraft(null);
+			setLoading(false);
+			setQuizData(snapshot.quizData);
+			setQuestions(snapshot.questions);
+			const restoredAnswers = snapshot.answers?.length
+				? snapshot.answers
+				: buildAnswerRecords(snapshot.questions || []);
+			answersRef.current = restoredAnswers;
+			setAnswers(restoredAnswers);
+			setSubmittedAnswers(snapshot.submittedAnswers || []);
+			setScore(snapshot.score ?? 0);
+			setAccuracy(snapshot.accuracy ?? 0);
+			setSectionScores(snapshot.sectionScores || []);
+			setRoadmapProgress(snapshot.roadmapProgress || null);
+			setQuizResults(true);
+			setTime(snapshot.time ?? 0);
+			setPaused(false);
+			setIsRunning(false);
+			setSubmitting(false);
+			setFlashcardDraft(null);
+			setQuestionPoolSize(snapshot.questionPoolSize ?? null);
+			if (snapshot.questionLayout) setQuestionLayout(snapshot.questionLayout);
+			if (typeof snapshot.sectionPage === 'number') setSectionPage(snapshot.sectionPage);
+		},
+		[setAttemptFocusMode, setQuestionLayout, setSectionPage]
+	);
+
 	useEffect(() => {
+		if (location.state?.restoreOriginReview && originReviewRef.current) {
+			restoreOriginReview(originReviewRef.current);
+			return undefined;
+		}
 		purgeStaleAttemptDrafts();
 		if (launchKey) {
 			abandonAttemptDraft();
@@ -763,6 +815,7 @@ export default function QuizAttempt() {
 		scope.reverse,
 		scope.asMultipleChoice,
 		scope.studyMode,
+		scope.practice,
 		launchKey
 	]);
 
@@ -850,7 +903,8 @@ export default function QuizAttempt() {
 			const response = await api.post(`/quizzes/quiz/submit/${id}/`, {
 				answers: payload,
 				time,
-				...(scope.studyMode || scope.asMultipleChoice ? { study_mode: true } : {})
+				...(scope.studyMode || scope.asMultipleChoice ? { study_mode: true } : {}),
+				...(scope.practice ? { practice: true } : {})
 			});
 			setSubmittedAnswers(
 				currentAnswers.map((row) => ({
@@ -870,6 +924,7 @@ export default function QuizAttempt() {
 			setIsRunning(false);
 			abandonAttemptDraft();
 			queryClient.invalidateQueries({ queryKey: ['roadmaps'] });
+			queryClient.invalidateQueries({ queryKey: ['quizzes'] });
 		} catch (err) {
 			toast.error(extractSubmitError(err));
 		} finally {
@@ -889,7 +944,7 @@ export default function QuizAttempt() {
 	};
 
 	const handleRetake = () => {
-		setRetakeSettingsOpen(true);
+		retakeSettingsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 	};
 
 	const handleRetakeSame = () => {
@@ -902,7 +957,16 @@ export default function QuizAttempt() {
 
 	const handleRetakeSettingsSaved = (payload) => {
 		abandonAttemptDraft();
-		const nextQuiz = mergeQuizAfterSettingsSave(quizData, payload, id);
+		const safePayload = payload || {
+			quiz_title: quizData.quiz_title,
+			tag_color: quizData.tag_color,
+			flashcard_quiz: !!quizData.flashcard_quiz,
+			random_question_order: !!quizData.random_question_order,
+			per_question_timer_enabled: !!quizData.per_question_timer_enabled,
+			per_question_time_seconds: quizData.per_question_time_seconds,
+			answer_suggestions_enabled: quizData.answer_suggestions_enabled !== false
+		};
+		const nextQuiz = mergeQuizAfterSettingsSave(quizData, safePayload, id);
 		setQuizData(nextQuiz);
 		const launchQuiz = {
 			...nextQuiz,
@@ -921,6 +985,83 @@ export default function QuizAttempt() {
 			initialSample: scope.sample
 		});
 	};
+
+	const handlePracticeSubset = useCallback(
+		(rawIds) => {
+			const ids = Array.isArray(rawIds)
+				? rawIds.filter((value) => value != null && value !== '')
+				: [];
+			if (!ids.length) return;
+			if (!scope.practice) {
+				originReviewRef.current = {
+					url: `${location.pathname}${location.search}`,
+					quizData,
+					questions,
+					answers: answersRef.current?.length ? answersRef.current : answers,
+					submittedAnswers,
+					score,
+					accuracy,
+					time,
+					sectionScores,
+					roadmapProgress,
+					questionLayout,
+					sectionPage,
+					questionPoolSize
+				};
+			}
+			abandonAttemptDraft();
+			const practiceQuery = buildAttemptQuery({
+				fullQuiz: scope.fullQuiz,
+				sectionIds: scope.fullQuiz ? [] : scope.sectionIds,
+				shuffle: scope.shuffle,
+				questionIds: ids,
+				studyMode: scope.studyMode,
+				reverse: scope.reverse,
+				asMultipleChoice: scope.asMultipleChoice,
+				practice: true
+			});
+			navigate(`${location.pathname}${practiceQuery}`, {
+				state: { attemptLaunchAt: Date.now() }
+			});
+		},
+		[
+			scope,
+			location.pathname,
+			location.search,
+			quizData,
+			questions,
+			answers,
+			submittedAnswers,
+			score,
+			accuracy,
+			time,
+			sectionScores,
+			roadmapProgress,
+			questionLayout,
+			sectionPage,
+			questionPoolSize,
+			abandonAttemptDraft,
+			navigate
+		]
+	);
+
+	const handlePracticeAgain = useCallback(() => {
+		const ids = scope.questionIds?.length
+			? scope.questionIds
+			: questions.map((question) => question.id).filter((value) => value != null);
+		handlePracticeSubset(ids);
+	}, [scope.questionIds, questions, handlePracticeSubset]);
+
+	const handleDonePractice = useCallback(() => {
+		if (!scope.practice) return;
+		const origin = originReviewRef.current;
+		abandonAttemptDraft();
+		if (origin?.url) {
+			navigate(origin.url, { replace: true, state: { restoreOriginReview: true } });
+			return;
+		}
+		navigate(`/quizzes/${id}`);
+	}, [scope.practice, abandonAttemptDraft, navigate, id]);
 
 	const settingsFailures = useMemo(
 		() => masterySettingsFailures(roadmapProgress),
@@ -995,16 +1136,6 @@ export default function QuizAttempt() {
 	return (
 		<div>
 			{attemptModal}
-			<PersistedQuizSettingsModal
-				quiz={settingsQuiz}
-				open={retakeSettingsOpen}
-				onClose={() => setRetakeSettingsOpen(false)}
-				onSaved={handleRetakeSettingsSaved}
-				title="Adjust settings to retake"
-				hint={retakeHint}
-				submitLabel="Save & continue"
-				preferSettings={retakePreferSettings}
-			/>
 			<Modal
 				open={paused}
 				onClose={handleContinue}
@@ -1025,18 +1156,21 @@ export default function QuizAttempt() {
 				icon={Target}
 				description={
 					quizResults
-						? scope.studyMode || scope.asMultipleChoice
+						? scope.practice || scope.studyMode || scope.asMultipleChoice
 							? 'Practice review — this attempt did not count toward mastery'
 							: 'Review your answers'
-						: scope.studyMode
-							? 'Study mode: show or hide answers anytime. Scored, but not for mastery.'
-							: scope.asMultipleChoice
-								? 'Multiple-choice practice: scored, but not for mastery.'
-								: 'Answer each question, then submit'
+						: scope.practice
+							? 'Subset practice: scored and saved to history, but not for mastery.'
+							: scope.studyMode
+								? 'Study mode: show or hide answers anytime. Scored, but not for mastery.'
+								: scope.asMultipleChoice
+									? 'Multiple-choice practice: scored, but not for mastery.'
+									: 'Answer each question, then submit'
 				}
 				actions={
 					<div className="flex flex-wrap gap-1.5">
 						<Badge tone="primary">{modeLabel}</Badge>
+						{scope.practice && <Badge tone="accent">Practice</Badge>}
 						{scope.studyMode && <Badge tone="accent">Study</Badge>}
 						{scope.asMultipleChoice && <Badge tone="accent">Multiple choice</Badge>}
 						{scope.reverse && <Badge tone="accent">Reversed</Badge>}
@@ -1051,18 +1185,37 @@ export default function QuizAttempt() {
 			<div className="flex flex-col gap-6 lg:flex-row lg:items-start">
 				<div className="min-w-0 flex-1">
 					{quizResults ? (
-						<QuizResultReview
-							questions={questions}
-							sections={quizData.sections || []}
-							submittedAnswers={submittedAnswers}
-							score={score}
-							accuracy={accuracy}
-							time={time}
-							sectionScores={sectionScores}
-							roadmapProgress={roadmapProgress}
-							quiz={quizData.uuid || id ? { ...quizData, uuid: quizData.uuid || id } : null}
-							onRoadmapCreated={setRoadmapProgress}
-						/>
+						<>
+							<QuizResultReview
+								questions={questions}
+								sections={quizData.sections || []}
+								submittedAnswers={submittedAnswers}
+								score={score}
+								accuracy={accuracy}
+								time={time}
+								sectionScores={sectionScores}
+								roadmapProgress={roadmapProgress}
+								quiz={
+									quizData.uuid || id ? { ...quizData, uuid: quizData.uuid || id } : null
+								}
+								onRoadmapCreated={setRoadmapProgress}
+								practiceMode={!!scope.practice}
+								onPracticeAgain={scope.practice ? handlePracticeAgain : undefined}
+								onDonePractice={scope.practice ? handleDonePractice : undefined}
+								onPracticeSubset={!scope.practice ? handlePracticeSubset : undefined}
+							/>
+							{!scope.practice && (
+								<div ref={retakeSettingsRef} className="mt-6 scroll-mt-6">
+									<PersistedQuizSettingsPanel
+										quiz={settingsQuiz}
+										hint={retakeHint}
+										preferSettings={retakePreferSettings}
+										onContinue={handleRetakeSettingsSaved}
+										continueLabel="Save & continue"
+									/>
+								</div>
+							)}
+						</>
 					) : quizData.flashcard_quiz ? (
 						<FlashcardAttempt
 							questions={questions}
@@ -1133,20 +1286,34 @@ export default function QuizAttempt() {
 					onSubmit={submitAnswers}
 					submitting={submitting}
 					onPause={quizResults ? undefined : handlePause}
-					onRetake={handleRetake}
-					onRetakeSame={handleRetakeSame}
-					onBackToList={() => {
-						abandonAttemptDraft();
-						navigate('/quizzes');
-					}}
-					onExit={() => {
-						abandonAttemptDraft();
-						navigate(`/quizzes/${id}`);
-					}}
+					onRetake={scope.practice ? undefined : handleRetake}
+					onRetakeSame={scope.practice ? undefined : handleRetakeSame}
+					onBackToList={
+						scope.practice
+							? undefined
+							: () => {
+									abandonAttemptDraft();
+									navigate('/quizzes');
+								}
+					}
+					onExit={
+						scope.practice
+							? handleDonePractice
+							: () => {
+									abandonAttemptDraft();
+									navigate(`/quizzes/${id}`);
+								}
+					}
+					exitLabel={scope.practice ? 'Back to review' : 'Exit quiz'}
 					exitDiscardsDraft
+					practiceMode={!!scope.practice}
+					onPracticeAgain={scope.practice ? handlePracticeAgain : undefined}
+					onDonePractice={scope.practice ? handleDonePractice : undefined}
+					focusMode={attemptFocusMode}
+					onToggleFocusMode={() => setAttemptFocusMode(!attemptFocusMode)}
 					quizImage={quizData.quiz_image || quizData.quiz_image_url || null}
 					submitButtonRef={submitButtonRef}
-					shortcutsEnabled={!paused && !retakeSettingsOpen && !resumePromptOpen}
+					shortcutsEnabled={!paused && !resumePromptOpen}
 				/>
 			</div>
 		</div>

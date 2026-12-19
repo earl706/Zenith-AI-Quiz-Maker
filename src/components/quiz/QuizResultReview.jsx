@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { BookOpen, Check, GitBranch, Sparkles, X } from 'lucide-react';
+import { BookOpen, Check, GitBranch, RotateCcw, Sparkles, X } from 'lucide-react';
 
 import { cn, formatDurationSeconds } from '../../lib/format';
 import { answersEqual } from '../../lib/mathAnswersEqual';
@@ -638,7 +638,15 @@ function DiagramResult({ question, submitted, correct }) {
 	);
 }
 
-function ResultQuestionCard({ question, submitted, index, showBoth = false }) {
+function ResultQuestionCard({
+	question,
+	submitted,
+	index,
+	showBoth = false,
+	selectable = false,
+	selected = false,
+	onToggleSelected
+}) {
 	const math = isMathematical(question.question_type);
 	const identification = isIdentification(question.question_type);
 	const sequence = isSequence(question.question_type);
@@ -664,7 +672,18 @@ function ResultQuestionCard({ question, submitted, index, showBoth = false }) {
 		>
 			<CardBody className="min-w-0 space-y-3 p-5">
 				<div className="flex items-center justify-between gap-3 pt-4">
-					<p className="text-muted text-xs font-medium tabular-nums">Q{index + 1}</p>
+					<div className="flex items-center gap-2">
+						{selectable && (
+							<input
+								type="checkbox"
+								checked={!!selected}
+								onChange={() => onToggleSelected?.(question.id)}
+								aria-label={`Select question ${index + 1} for subset practice`}
+								className="h-4 w-4 cursor-pointer accent-[var(--primary)]"
+							/>
+						)}
+						<p className="text-muted text-xs font-medium tabular-nums">Q{index + 1}</p>
+					</div>
 					<div className="flex items-center gap-1.5">
 					<Badge tone={correct ? 'success' : credit > 0 ? 'warning' : 'danger'}>
 						{(sequence || chessPuzzle || diagramQuiz) && credit !== 1 && credit > 0 ? (
@@ -744,11 +763,16 @@ export default function QuizResultReview({
 	sectionScores = [],
 	roadmapProgress = null,
 	quiz = null,
-	onRoadmapCreated
+	onRoadmapCreated,
+	practiceMode = false,
+	onPracticeAgain,
+	onDonePractice,
+	onPracticeSubset
 }) {
 	const [questionLayout, setQuestionLayout] = useQuestionDisplayLayout();
 	const [answerFilter, setAnswerFilter] = useState(RESULT_FILTER_ALL);
 	const [expandAll, setExpandAll] = useState(false);
+	const [selectedIds, setSelectedIds] = useState(() => new Set());
 
 	const submittedByQuestionId = useMemo(() => {
 		const map = new Map();
@@ -793,6 +817,45 @@ export default function QuizResultReview({
 		[reviewItems]
 	);
 	const total = questions.length;
+	const wrongIds = useMemo(
+		() => reviewItems.filter((item) => !item.correct).map((item) => item.question?.id),
+		[reviewItems]
+	);
+	const allWrongSelected =
+		wrongIds.length > 0 && wrongIds.every((id) => selectedIds.has(id));
+	const selectedCount = useMemo(
+		() => questions.filter((q) => selectedIds.has(q.id)).length,
+		[questions, selectedIds]
+	);
+
+	const toggleSelectedQuestion = (questionId) => {
+		setSelectedIds((prev) => {
+			const next = new Set(prev);
+			if (next.has(questionId)) next.delete(questionId);
+			else next.add(questionId);
+			return next;
+		});
+	};
+
+	const toggleSelectAllWrong = () => {
+		setSelectedIds((prev) => {
+			const next = new Set(prev);
+			if (allWrongSelected) {
+				wrongIds.forEach((id) => next.delete(id));
+			} else {
+				wrongIds.forEach((id) => {
+					if (id != null) next.add(id);
+				});
+			}
+			return next;
+		});
+	};
+
+	const handlePracticeSelected = () => {
+		const ids = questions.filter((q) => selectedIds.has(q.id)).map((q) => q.id);
+		if (!ids.length) return;
+		onPracticeSubset?.(ids);
+	};
 
 	return (
 		<motion.div
@@ -809,6 +872,45 @@ export default function QuizResultReview({
 				total={total}
 				sectionScores={sectionScores}
 			/>
+
+			{practiceMode && (
+				<Card className="border-primary/25 bg-primary/5 overflow-hidden">
+					<CardBody className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+						<div className="min-w-0">
+							<p className="text-fg flex items-center gap-1.5 text-sm font-semibold">
+								<RotateCcw size={14} className="text-primary shrink-0" aria-hidden />
+								Subset practice review
+							</p>
+							<p className="text-muted mt-0.5 text-xs leading-relaxed">
+								Practice attempts are saved to history but do not count toward roadmap mastery.
+							</p>
+						</div>
+						<div className="flex flex-wrap items-center gap-2">
+							{onPracticeAgain && (
+								<Button size="sm" className="cursor-pointer" onClick={onPracticeAgain}>
+									<RotateCcw size={14} /> Practice these again
+									<kbd className="ml-1 rounded-sm border border-current/30 px-1.5 py-0.5 font-mono text-[10px] leading-none opacity-80">
+										Enter
+									</kbd>
+								</Button>
+							)}
+							{onDonePractice && (
+								<Button
+									size="sm"
+									variant="secondary"
+									className="cursor-pointer"
+									onClick={onDonePractice}
+								>
+									<Check size={14} /> Done
+									<kbd className="ml-1 rounded-sm border border-current/30 px-1.5 py-0.5 font-mono text-[10px] leading-none opacity-80">
+										Esc
+									</kbd>
+								</Button>
+							)}
+						</div>
+					</CardBody>
+				</Card>
+			)}
 
 			<RoadmapMasteryOverview
 				roadmapProgress={roadmapProgress}
@@ -834,6 +936,40 @@ export default function QuizResultReview({
 								<ToggleChip active={expandAll} onClick={() => setExpandAll((v) => !v)}>
 									{expandAll ? 'Collapse all' : 'Expand all'}
 								</ToggleChip>
+								{!practiceMode && onPracticeSubset && (
+									<>
+										<Button
+											type="button"
+											size="sm"
+											variant={allWrongSelected ? 'secondary' : 'outline'}
+											className="cursor-pointer"
+											disabled={wrongIds.length === 0}
+											onClick={toggleSelectAllWrong}
+										>
+											{allWrongSelected ? 'Clear all wrong' : 'Select all wrong'}
+										</Button>
+										{selectedCount > 0 && (
+											<Button
+												type="button"
+												size="sm"
+												variant="ghost"
+												className="cursor-pointer"
+												onClick={() => setSelectedIds(new Set())}
+											>
+												Clear
+											</Button>
+										)}
+										<Button
+											type="button"
+											size="sm"
+											className="cursor-pointer"
+											disabled={selectedCount === 0}
+											onClick={handlePracticeSelected}
+										>
+											<RotateCcw size={14} /> Practice selected ({selectedCount})
+										</Button>
+									</>
+								)}
 							</div>
 						)}
 						renderQuestion={(question, index) => {
@@ -846,6 +982,9 @@ export default function QuizResultReview({
 									submitted={submittedByQuestionId.get(question.id)}
 									index={resolvedIndex}
 									showBoth={expandAll}
+									selectable={!practiceMode && !!onPracticeSubset}
+									selected={selectedIds.has(question.id)}
+									onToggleSelected={toggleSelectedQuestion}
 								/>
 							);
 						}}

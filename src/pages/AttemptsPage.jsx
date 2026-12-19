@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Target, Clock, ChevronRight } from 'lucide-react';
@@ -31,9 +31,7 @@ export default function AttemptsPage() {
 	const attempts = normalizeAttemptList(data);
 	const paged = useMemo(() => paginateClient(attempts, page, 15), [attempts, page]);
 
-	useEffect(() => {
-		if (paged.page !== page) setPage(paged.page);
-	}, [paged.page, page]);
+	if (paged.page !== page) setPage(paged.page);
 
 	if (isLoading) return <LoadingScreen />;
 
@@ -88,6 +86,11 @@ export default function AttemptsPage() {
 											<h3 className="text-fg min-w-0 flex-1 truncate text-sm font-semibold">
 												{title}
 											</h3>
+											{attempt.practice && (
+												<Badge tone="accent" className="shrink-0">
+													Practice
+												</Badge>
+											)}
 											{!complete && (
 												<Badge tone="neutral" className="shrink-0">
 													Incomplete

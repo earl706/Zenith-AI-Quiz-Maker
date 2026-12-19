@@ -1111,7 +1111,8 @@ export function buildAttemptQuery({
 	questionIds = null,
 	studyMode = false,
 	reverse = false,
-	asMultipleChoice = false
+	asMultipleChoice = false,
+	practice = false
 }) {
 	const params = new URLSearchParams();
 	if (fullQuiz || !sectionIds?.length) {
@@ -1132,6 +1133,7 @@ export function buildAttemptQuery({
 		}
 	}
 	if (studyMode) params.set('study', '1');
+	if (practice) params.set('practice', '1');
 	const qs = params.toString();
 	return qs ? `?${qs}` : '';
 }
@@ -1153,7 +1155,8 @@ export function parseAttemptScopeFromSearch(search) {
 		questionIds: normalizeQuestionIds(params.get('questions') || ''),
 		studyMode: params.get('study') === '1' || params.get('study') === 'true',
 		reverse: params.get('reverse') === '1' || params.get('reverse') === 'true',
-		asMultipleChoice: params.get('mc') === '1' || params.get('mc') === 'true'
+		asMultipleChoice: params.get('mc') === '1' || params.get('mc') === 'true',
+		practice: params.get('practice') === '1' || params.get('practice') === 'true'
 	};
 }
 
@@ -1314,6 +1317,7 @@ function withAttemptPresentationLabels(label, scope) {
 	const extras = [];
 	if (scope?.asMultipleChoice) extras.push('multiple choice');
 	if (scope?.reverse) extras.push('reversed');
+	if (scope?.practice) extras.push('practice');
 	if (!extras.length) return label;
 	return `${label} · ${extras.join(' · ')}`;
 }

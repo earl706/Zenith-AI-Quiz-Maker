@@ -10,7 +10,6 @@ import {
 	Save,
 	ArrowLeft,
 	Pencil,
-	SlidersHorizontal,
 	WandSparkles
 } from 'lucide-react';
 
@@ -91,7 +90,7 @@ import {
 	ChoiceImageControl,
 	QuestionTimerOverrideField
 } from '../components/quiz/quizAuthoringUi';
-import QuizSettingsModal from '../components/quiz/QuizSettingsModal';
+import { QuizSettingsFields, QuizSettingsPanel } from '../components/quiz/QuizSettingsModal';
 import { useQuizAiProposal } from '../components/quiz/useQuizAiProposal';
 import QuizAiInstructionModal from '../components/quiz/QuizAiInstructionModal';
 import QuizAiReviewBar, { QuizAiChangeControls } from '../components/quiz/QuizAiReviewBar';
@@ -170,7 +169,6 @@ export default function EditQuizPage() {
 	const { isAnswerVisible, pin, cardProps } = usePinnedQuestions();
 	const [isPublic, setIsPublic] = useState(false);
 	const [imagePreview, setImagePreview] = useState(null);
-	const [settingsOpen, setSettingsOpen] = useState(false);
 	const [reviseOpen, setReviseOpen] = useState(false);
 	const [jsonView, setJsonView] = useState(false);
 	const [expandAll, setExpandAll] = useState(false);
@@ -997,17 +995,6 @@ export default function EditQuizPage() {
 							variant="ghost"
 							size="icon"
 							className="cursor-pointer"
-							aria-label="Quiz settings"
-							title="Quiz settings"
-							disabled={reviewing}
-							onClick={() => setSettingsOpen(true)}
-						>
-							<SlidersHorizontal size={16} />
-						</Button>
-						<Button
-							variant="ghost"
-							size="icon"
-							className="cursor-pointer"
 							aria-label="Edit quiz with AI"
 							title="Edit quiz with AI"
 							disabled={reviewing || aiProposal.isLoading}
@@ -1028,6 +1015,36 @@ export default function EditQuizPage() {
 					</div>
 				}
 			/>
+
+			<QuizSettingsPanel className="mb-6">
+				<QuizSettingsFields
+					quizTitle={quizTitle}
+					onQuizTitleChange={setQuizTitle}
+					quizImagePreview={quizImagePreview}
+					quizImageUrl={quizImageUrl}
+					onQuizImageUpload={handleQuizImageUpload}
+					onQuizCoverUrlChange={setQuizCoverUrl}
+					onClearQuizImage={clearQuizImage}
+					quizType={quizType}
+					onQuizTypeChange={setQuizType}
+					randomQuestionOrder={randomQuestionOrder}
+					onRandomQuestionOrderChange={setRandomQuestionOrder}
+					randomQuestionChoices={randomQuestionChoices}
+					onRandomQuestionChoicesChange={(next) => {
+						setRandomQuestionChoices(next);
+						setQuestions((qs) => qs.map((q) => ({ ...q, randomChoices: next })));
+					}}
+					perQuestionTimerEnabled={perQuestionTimerEnabled}
+					onPerQuestionTimerEnabledChange={setPerQuestionTimerEnabled}
+					perQuestionTimeSeconds={perQuestionTimeSeconds}
+					onPerQuestionTimeSecondsChange={setPerQuestionTimeSeconds}
+					answerSuggestionsEnabled={answerSuggestionsEnabled}
+					onAnswerSuggestionsEnabledChange={setAnswerSuggestionsEnabled}
+					selectedColor={selectedColor}
+					onSelectedColorChange={setSelectedColor}
+					disabled={reviewing}
+				/>
+			</QuizSettingsPanel>
 
 			<div className="flex min-w-0 flex-col gap-3">
 				<div className="flex flex-wrap items-center gap-2">
@@ -1637,46 +1654,6 @@ export default function EditQuizPage() {
 				onClose={() => setReviseOpen(false)}
 				loading={aiProposal.isLoading}
 				onSubmit={(instruction, model) => aiProposal.runRevise(instruction, model)}
-			/>
-
-			<QuizSettingsModal
-				open={settingsOpen}
-				onClose={() => setSettingsOpen(false)}
-				quizTitle={quizTitle}
-				onQuizTitleChange={setQuizTitle}
-				quizImagePreview={quizImagePreview}
-				quizImageUrl={quizImageUrl}
-				onQuizImageUpload={handleQuizImageUpload}
-				onQuizCoverUrlChange={setQuizCoverUrl}
-				onClearQuizImage={clearQuizImage}
-				quizType={quizType}
-				onQuizTypeChange={setQuizType}
-				randomQuestionOrder={randomQuestionOrder}
-				onRandomQuestionOrderChange={setRandomQuestionOrder}
-				randomQuestionChoices={randomQuestionChoices}
-				onRandomQuestionChoicesChange={(next) => {
-					setRandomQuestionChoices(next);
-					setQuestions((qs) => qs.map((q) => ({ ...q, randomChoices: next })));
-				}}
-				perQuestionTimerEnabled={perQuestionTimerEnabled}
-				onPerQuestionTimerEnabledChange={setPerQuestionTimerEnabled}
-				perQuestionTimeSeconds={perQuestionTimeSeconds}
-				onPerQuestionTimeSecondsChange={setPerQuestionTimeSeconds}
-				answerSuggestionsEnabled={answerSuggestionsEnabled}
-				onAnswerSuggestionsEnabledChange={setAnswerSuggestionsEnabled}
-				selectedColor={selectedColor}
-				onSelectedColorChange={setSelectedColor}
-				disabled={reviewing}
-				footer={
-					<Button
-						className="w-full cursor-pointer sm:w-auto"
-						loading={saving}
-						disabled={reviewing}
-						onClick={handleUpdateQuiz}
-					>
-						Save changes
-					</Button>
-				}
 			/>
 
 			<Modal
