@@ -30,6 +30,7 @@ export function buildAttemptDraftKey(quizId, scope) {
 	let key = base;
 	if (scope?.practice) key += '|p1';
 	if (scope?.studyMode) key += '|s1';
+	if (scope?.reviewMode) key += '|r1';
 	return key;
 }
 
@@ -43,7 +44,8 @@ export function buildAttemptPath(quizId, scope) {
 		studyMode: !!scope?.studyMode,
 		reverse: !!scope?.reverse,
 		asMultipleChoice: !!scope?.asMultipleChoice,
-		practice: !!scope?.practice
+		practice: !!scope?.practice,
+		reviewMode: !!scope?.reviewMode
 	})}`;
 }
 
@@ -62,7 +64,8 @@ function normalizeScope(scope) {
 		studyMode: !!scope?.studyMode,
 		reverse: !!scope?.reverse,
 		asMultipleChoice: !!scope?.asMultipleChoice,
-		practice: !!scope?.practice
+		practice: !!scope?.practice,
+		reviewMode: !!scope?.reviewMode
 	};
 }
 

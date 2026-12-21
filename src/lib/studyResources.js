@@ -47,6 +47,20 @@ export function useResetRoadmapSchedule() {
 	});
 }
 
+export function useConvertRoadmapToFsrs() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (roadmapId) => post(`/roadmaps/${roadmapId}/convert-to-fsrs/`),
+		onSuccess: (data, roadmapId) => {
+			qc.invalidateQueries({ queryKey: ['roadmaps'] });
+			qc.invalidateQueries({ queryKey: ['dashboard'] });
+			if (roadmapId != null) {
+				qc.setQueryData(['roadmaps', 'detail', roadmapId], data);
+			}
+		}
+	});
+}
+
 export function usePatchRoadmapNode() {
 	const qc = useQueryClient();
 	return useMutation({

@@ -5,6 +5,7 @@ import { CalendarCheck, Clock, Flame, Gauge, LayoutDashboard, Map } from 'lucide
 import { useNavigate } from 'react-router-dom';
 
 import { get } from '../lib/api';
+import { buildDueReviewAttemptPath } from '../lib/fsrsReview';
 import { formatDate } from '../lib/format';
 import { toast } from '../stores/toastStore';
 import { useAuthStore } from '../stores/authStore';
@@ -22,6 +23,7 @@ import {
 } from '../components/ui';
 import ActivityHeatmap from '../components/dashboard/ActivityHeatmap';
 import { useAttemptLauncher } from '../components/quiz/useAttemptLauncher';
+import DueReviewRow from '../components/roadmap/DueReviewRow';
 import RoadmapActivityStrip from '../components/roadmap/RoadmapActivityStrip';
 import RoadmapNodeCard, {
 	launchNodeSectionAttempt,
@@ -30,6 +32,7 @@ import RoadmapNodeCard, {
 import { paginateClient } from '../hooks/useListControls';
 
 const DUE_TODAY_PAGE_SIZE = 6;
+const DUE_REVIEWS_PAGE_SIZE = 6;
 const CONSISTENCY_WINDOW_DAYS = 90;
 const PACING_WINDOW_DAYS = 7;
 const PACING_BASELINE_DAYS = 28;
@@ -219,6 +222,7 @@ export default function DashboardPage() {
 	const navigate = useNavigate();
 	const { launchAttempt, attemptModal } = useAttemptLauncher();
 	const [dueTodayPage, setDueTodayPage] = useState(1);
+	const [dueReviewsPage, setDueReviewsPage] = useState(1);
 
 	const { data: activityData, isLoading: activityLoading } = useQuery({
 		queryKey: ['dashboard', 'quiz-activity'],
@@ -230,6 +234,13 @@ export default function DashboardPage() {
 	const { data: dueTodayData, isLoading: dueTodayLoading } = useQuery({
 		queryKey: ['dashboard', 'roadmaps-due-today'],
 		queryFn: () => get('/roadmaps/due-today/'),
+		staleTime: 60_000,
+		refetchOnMount: true
+	});
+
+	const { data: dueReviewsData, isLoading: dueReviewsLoading } = useQuery({
+		queryKey: ['dashboard', 'fsrs-due-reviews'],
+		queryFn: () => get('/roadmaps/due-reviews/'),
 		staleTime: 60_000,
 		refetchOnMount: true
 	});
@@ -250,6 +261,13 @@ export default function DashboardPage() {
 		[dueTodayItems, dueTodayPage]
 	);
 
+	const dueReviewItems = Array.isArray(dueReviewsData?.items) ? dueReviewsData.items : [];
+	const pagedDueReviews = useMemo(
+		() => paginateClient(dueReviewItems, dueReviewsPage, DUE_REVIEWS_PAGE_SIZE),
+		[dueReviewItems, dueReviewsPage]
+	);
+	const hasFsrsRoadmaps = (dueReviewsData?.eligible_roadmap_count || 0) > 0;
+
 	const roadmapList = useMemo(() => {
 		if (Array.isArray(dashboardRoadmaps?.results)) return dashboardRoadmaps.results;
 		if (Array.isArray(dashboardRoadmaps)) return dashboardRoadmaps;
@@ -259,6 +277,10 @@ export default function DashboardPage() {
 	useEffect(() => {
 		if (pagedDueToday.page !== dueTodayPage) setDueTodayPage(pagedDueToday.page);
 	}, [pagedDueToday.page, dueTodayPage]);
+
+	useEffect(() => {
+		if (pagedDueReviews.page !== dueReviewsPage) setDueReviewsPage(pagedDueReviews.page);
+	}, [pagedDueReviews.page, dueReviewsPage]);
 
 	const openQuiz = (item, sourceQuizUuid) => {
 		const quizUuid = resolveNodeQuizUuid(item, sourceQuizUuid ?? item.source_quiz_uuid);
@@ -282,6 +304,15 @@ export default function DashboardPage() {
 		navigate('/roadmap', { state: { roadmapId: id } });
 	};
 
+	const startDueReview = (item) => {
+		const path = buildDueReviewAttemptPath(item);
+		if (!path) {
+			toast.error('This review group has no linked questions.');
+			return;
+		}
+		navigate(path, { state: { attemptLaunchAt: Date.now() } });
+	};
+
 	return (
 		<div>
 			{attemptModal}
@@ -299,6 +330,42 @@ export default function DashboardPage() {
 						<ActivityHeatmap activity={activityData} loading={activityLoading} />
 					</CardBody>
 				</Card>
+
+				{(dueReviewsLoading || hasFsrsRoadmaps || dueReviewItems.length > 0) && (
+					<Card>
+						<CardHeader
+							title="Due reviews"
+							subtitle="FSRS question reviews, prioritized before new questions"
+							action={
+								<Button variant="ghost" size="sm" onClick={() => navigate('/roadmap')}>
+									Open FSRS roadmaps
+								</Button>
+							}
+						/>
+						<CardBody className="py-3">
+							{dueReviewsLoading ? (
+								<p className="text-muted text-sm">Loading…</p>
+							) : dueReviewItems.length === 0 ? (
+								<p className="text-muted text-xs">No FSRS reviews due right now.</p>
+							) : (
+								<>
+									<div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+										{pagedDueReviews.results.map((item) => (
+											<DueReviewRow key={item.id} item={item} onReview={startDueReview} />
+										))}
+									</div>
+									<Pagination
+										page={pagedDueReviews.page}
+										totalPages={pagedDueReviews.total_pages}
+										count={pagedDueReviews.count}
+										pageSize={DUE_REVIEWS_PAGE_SIZE}
+										onPageChange={setDueReviewsPage}
+									/>
+								</>
+							)}
+						</CardBody>
+					</Card>
+				)}
 
 				<Card>
 					<CardHeader

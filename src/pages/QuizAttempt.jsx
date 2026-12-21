@@ -488,7 +488,8 @@ export default function QuizAttempt() {
 				section_ids: scope.fullQuiz ? [] : scope.sectionIds,
 				...(sampleSize ? { question_sample_size: sampleSize } : {}),
 				...(scope.studyMode || scope.asMultipleChoice ? { study_mode: true } : {}),
-				...(scope.practice ? { practice: true } : {})
+				...(scope.practice ? { practice: true } : {}),
+				...(scope.reviewMode ? { review_mode: true } : {})
 			});
 		} catch (err) {
 			const message = err?.response?.data?.error;
@@ -505,7 +506,8 @@ export default function QuizAttempt() {
 		scope.questionIds,
 		scope.studyMode,
 		scope.asMultipleChoice,
-		scope.practice
+		scope.practice,
+		scope.reviewMode
 	]);
 
 	const applyDraftUi = useCallback(
@@ -816,6 +818,7 @@ export default function QuizAttempt() {
 		scope.asMultipleChoice,
 		scope.studyMode,
 		scope.practice,
+		scope.reviewMode,
 		launchKey
 	]);
 
@@ -904,7 +907,8 @@ export default function QuizAttempt() {
 				answers: payload,
 				time,
 				...(scope.studyMode || scope.asMultipleChoice ? { study_mode: true } : {}),
-				...(scope.practice ? { practice: true } : {})
+				...(scope.practice ? { practice: true } : {}),
+				...(scope.reviewMode ? { review_mode: true } : {})
 			});
 			setSubmittedAnswers(
 				currentAnswers.map((row) => ({
@@ -924,6 +928,7 @@ export default function QuizAttempt() {
 			setIsRunning(false);
 			abandonAttemptDraft();
 			queryClient.invalidateQueries({ queryKey: ['roadmaps'] });
+			queryClient.invalidateQueries({ queryKey: ['dashboard'] });
 			queryClient.invalidateQueries({ queryKey: ['quizzes'] });
 		} catch (err) {
 			toast.error(extractSubmitError(err));
@@ -1172,6 +1177,7 @@ export default function QuizAttempt() {
 						<Badge tone="primary">{modeLabel}</Badge>
 						{scope.practice && <Badge tone="accent">Practice</Badge>}
 						{scope.studyMode && <Badge tone="accent">Study</Badge>}
+						{scope.reviewMode && <Badge tone="accent">FSRS</Badge>}
 						{scope.asMultipleChoice && <Badge tone="accent">Multiple choice</Badge>}
 						{scope.reverse && <Badge tone="accent">Reversed</Badge>}
 						{(quizData.sections?.length > 0 ||

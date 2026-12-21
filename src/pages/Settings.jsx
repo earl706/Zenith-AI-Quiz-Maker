@@ -17,6 +17,7 @@ import { Avatar, Badge, Button, Card, CardBody, CardHeader, Input } from '../com
 
 const SETTINGS_TABS = [
 	{ id: 'account', label: 'Account' },
+	{ id: 'study', label: 'Study' },
 	{ id: 'security', label: 'Security' },
 	{ id: 'ai', label: 'AI' },
 	{ id: 'notifications', label: 'Notifications' },
@@ -151,6 +152,10 @@ export default function SettingsPage() {
 					</Card>
 				</SettingsPanel>
 
+				<SettingsPanel id="study" active={activeTab}>
+					<FsrsStudyDefaultsCard />
+				</SettingsPanel>
+
 				<SettingsPanel id="security" active={activeTab}>
 					<Card>
 						<CardHeader
@@ -276,6 +281,67 @@ export default function SettingsPage() {
 
 			<MfaSetupModal open={mfaSetupOpen} onClose={() => setMfaSetupOpen(false)} />
 		</div>
+	);
+}
+
+function FsrsStudyDefaultsCard() {
+	const user = useAuthStore((s) => s.user);
+	const updateUser = useAuthStore((s) => s.updateUser);
+	const [retention, setRetention] = useState(
+		String(user?.fsrs_desired_retention ?? 0.9)
+	);
+
+	const save = useMutation({
+		mutationFn: (value) => patch('/auth/me/', { fsrs_desired_retention: value }),
+		onSuccess: (data) => {
+			updateUser(data);
+			toast.success('FSRS desired retention saved.');
+		},
+		onError: (err) => {
+			const detail = err.response?.data?.fsrs_desired_retention?.[0];
+			toast.error(detail || 'Could not save FSRS retention.');
+		}
+	});
+
+	const submit = () => {
+		const value = Number(retention);
+		if (!Number.isFinite(value) || value < 0.7 || value > 0.99) {
+			toast.error('Desired retention must be between 0.70 and 0.99.');
+			return;
+		}
+		save.mutate(Math.round(value * 100) / 100);
+	};
+
+	return (
+		<Card>
+			<CardHeader
+				title="FSRS spaced repetition"
+				subtitle="Default desired retention for new FSRS roadmaps"
+			/>
+			<CardBody className="space-y-4">
+				<Input
+					label="Desired retention (0.70–0.99)"
+					type="number"
+					min={0.7}
+					max={0.99}
+					step={0.01}
+					value={retention}
+					onChange={(e) => setRetention(e.target.value)}
+				/>
+				<p className="text-muted text-xs leading-relaxed">
+					Higher retention schedules reviews sooner. Each FSRS roadmap can override this value and
+					the mastery thresholds in its roadmap settings. Legacy roadmaps are unchanged.
+				</p>
+				<Button
+					type="button"
+					variant="secondary"
+					loading={save.isPending}
+					onClick={submit}
+				>
+					Save retention
+				</Button>
+			</CardBody>
+		</Card>
 	);
 }
 

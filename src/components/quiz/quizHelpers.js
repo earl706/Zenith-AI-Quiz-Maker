@@ -1112,7 +1112,8 @@ export function buildAttemptQuery({
 	studyMode = false,
 	reverse = false,
 	asMultipleChoice = false,
-	practice = false
+	practice = false,
+	reviewMode = false
 }) {
 	const params = new URLSearchParams();
 	if (fullQuiz || !sectionIds?.length) {
@@ -1134,6 +1135,7 @@ export function buildAttemptQuery({
 	}
 	if (studyMode) params.set('study', '1');
 	if (practice) params.set('practice', '1');
+	if (reviewMode) params.set('review', '1');
 	const qs = params.toString();
 	return qs ? `?${qs}` : '';
 }
@@ -1156,7 +1158,8 @@ export function parseAttemptScopeFromSearch(search) {
 		studyMode: params.get('study') === '1' || params.get('study') === 'true',
 		reverse: params.get('reverse') === '1' || params.get('reverse') === 'true',
 		asMultipleChoice: params.get('mc') === '1' || params.get('mc') === 'true',
-		practice: params.get('practice') === '1' || params.get('practice') === 'true'
+		practice: params.get('practice') === '1' || params.get('practice') === 'true',
+		reviewMode: params.get('review') === '1' || params.get('review') === 'true'
 	};
 }
 
