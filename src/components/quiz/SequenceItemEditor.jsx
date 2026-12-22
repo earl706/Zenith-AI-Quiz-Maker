@@ -205,7 +205,7 @@ export default function SequenceItemEditor({ question, onItemsChange, disabled =
 			)}
 			<p className="text-muted text-[0.65rem]">
 				Use {'{{n}}'} in the question text to reference item n. {SEQUENCE_ITEM_MIN}–
-				{SEQUENCE_ITEM_MAX} unique items.
+				{SEQUENCE_ITEM_MAX} items.
 			</p>
 		</div>
 	);

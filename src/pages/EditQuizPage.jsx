@@ -102,6 +102,25 @@ const QuizJsonEditor = lazy(() => import('../components/quiz/QuizJsonEditor'));
 
 const colors = QUIZ_TAG_COLORS;
 
+function firstNestedError(node) {
+	if (node == null) return null;
+	if (typeof node === 'string') return node;
+	if (Array.isArray(node)) {
+		for (const item of node) {
+			const found = firstNestedError(item);
+			if (found) return found;
+		}
+		return null;
+	}
+	if (typeof node === 'object') {
+		for (const value of Object.values(node)) {
+			const found = firstNestedError(value);
+			if (found) return found;
+		}
+	}
+	return null;
+}
+
 function getDefaultQuestion(id, randomChoices = false, sectionKey = null) {
 	return {
 		id,
@@ -961,7 +980,7 @@ export default function EditQuizPage() {
 			const detail =
 				(typeof data?.detail === 'string' && data.detail) ||
 				(typeof data?.error === 'string' && data.error) ||
-				(typeof data === 'string' ? data : null);
+				(typeof data === 'string' ? data : firstNestedError(data));
 			toast.error(detail || 'Failed to update quiz.');
 			console.error('Quiz update failed', data || error);
 		} finally {
