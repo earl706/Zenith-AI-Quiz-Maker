@@ -37,7 +37,6 @@ export default function DiagramCodePane({
 	placeholder = '',
 	format = 'auto',
 	showSnippets = true,
-	minHeight = '12rem',
 	autoFocus = false
 }) {
 	const parsed = useMemo(
@@ -75,7 +74,7 @@ export default function DiagramCodePane({
 					))}
 				</div>
 			)}
-			<div className="grid min-w-0 gap-3 lg:grid-cols-2">
+			<div className="grid min-h-0 min-w-0 gap-3 lg:grid-cols-2 items-stretch">
 				<CodeQuizEditor
 					value={value}
 					language="plaintext"
@@ -85,9 +84,10 @@ export default function DiagramCodePane({
 					autoFocus={autoFocus && !readOnly}
 					onChange={onChange}
 					placeholder={placeholder}
-					minHeight={minHeight}
+					fillHeight={true}
+					className="min-h-0"
 				/>
-				<DiagramPreview code={value} />
+				<DiagramPreview code={value} className="min-h-0" />
 			</div>
 			{String(value || '').trim() && (
 				<div className="text-xs">

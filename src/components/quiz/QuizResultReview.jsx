@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { BookOpen, Check, GitBranch, RotateCcw, Sparkles, X } from 'lucide-react';
+import { BookOpen, Check, GitBranch, Pencil, RotateCcw, Sparkles, X } from 'lucide-react';
 
 import { cn, formatDurationSeconds } from '../../lib/format';
 import { answersEqual } from '../../lib/mathAnswersEqual';
@@ -41,6 +41,7 @@ import CodeAnswerInput from './CodeAnswerInput';
 import DiagramPreview from './DiagramPreview';
 import { normalizeDiagramSpec } from '../../lib/diagramHelpers';
 import QuizQuestionListLayout from './QuizQuestionListLayout';
+import QuestionEditModal from './QuestionEditModal';
 import { useQuestionDisplayLayout } from './useQuestionDisplayLayout';
 import { ToggleChip } from './quizAuthoringUi';
 
@@ -645,7 +646,9 @@ function ResultQuestionCard({
 	showBoth = false,
 	selectable = false,
 	selected = false,
-	onToggleSelected
+	edited = false,
+	onToggleSelected,
+	onEdit
 }) {
 	const math = isMathematical(question.question_type);
 	const identification = isIdentification(question.question_type);
@@ -683,8 +686,24 @@ function ResultQuestionCard({
 							/>
 						)}
 						<p className="text-muted text-xs font-medium tabular-nums">Q{index + 1}</p>
+						{edited && (
+							<Badge tone="accent" title="Saved for future attempts">
+								<Pencil size={10} aria-hidden /> Edited
+							</Badge>
+						)}
 					</div>
 					<div className="flex items-center gap-1.5">
+					{onEdit && (
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							className="cursor-pointer"
+							onClick={() => onEdit(question, index)}
+						>
+							<Pencil size={13} /> 
+						</Button>
+					)}
 					<Badge tone={correct ? 'success' : credit > 0 ? 'warning' : 'danger'}>
 						{(sequence || chessPuzzle || diagramQuiz) && credit !== 1 && credit > 0 ? (
 							formatScore(credit)
@@ -771,8 +790,35 @@ export default function QuizResultReview({
 }) {
 	const [questionLayout, setQuestionLayout] = useQuestionDisplayLayout();
 	const [answerFilter, setAnswerFilter] = useState(RESULT_FILTER_ALL);
-	const [expandAll, setExpandAll] = useState(false);
+	const [expandAll, setExpandAll] = useState(true);
 	const [selectedIds, setSelectedIds] = useState(() => new Set());
+	const [editedIds, setEditedIds] = useState(() => new Set());
+	const [savedQuestionsById, setSavedQuestionsById] = useState(() => new Map());
+	const [editing, setEditing] = useState(null);
+	const canEditQuestions = !!quiz?.uuid;
+
+	const handleOpenEdit = (question, index) => {
+		if (question?.id == null || !canEditQuestions) return;
+		const latest = savedQuestionsById.get(question.id) || question;
+		setEditing({ question: latest, index });
+	};
+
+	const handleQuestionSaved = (savedQuestion) => {
+		const id = savedQuestion?.id ?? editing?.question?.id;
+		if (id != null && savedQuestion) {
+			setSavedQuestionsById((prev) => {
+				const next = new Map(prev);
+				next.set(id, savedQuestion);
+				return next;
+			});
+			setEditedIds((prev) => {
+				const next = new Set(prev);
+				next.add(id);
+				return next;
+			});
+		}
+		setEditing(null);
+	};
 
 	const submittedByQuestionId = useMemo(() => {
 		const map = new Map();
@@ -984,7 +1030,9 @@ export default function QuizResultReview({
 									showBoth={expandAll}
 									selectable={!practiceMode && !!onPracticeSubset}
 									selected={selectedIds.has(question.id)}
+									edited={editedIds.has(question.id)}
 									onToggleSelected={toggleSelectedQuestion}
+									onEdit={canEditQuestions ? handleOpenEdit : undefined}
 								/>
 							);
 						}}
@@ -999,6 +1047,17 @@ export default function QuizResultReview({
 						</Card>
 					)}
 				</>
+			)}
+
+			{editing && (
+				<QuestionEditModal
+					open
+					onClose={() => setEditing(null)}
+					question={editing.question}
+					index={editing.index ?? 0}
+					quiz={quiz}
+					onSaved={handleQuestionSaved}
+				/>
 			)}
 		</motion.div>
 	);

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
 	Check,
 	ChevronDown,
@@ -23,12 +23,7 @@ import {
 import { cn } from '../../lib/format';
 import { resolveQuizImageSrc } from '../../lib/quizImages';
 import { Button, IconChoice, Input, Modal } from '../ui';
-import {
-	PER_QUESTION_TIMER_DEFAULT,
-	PER_QUESTION_TIMER_MAX,
-	PER_QUESTION_TIMER_MIN,
-	clampPerQuestionSeconds
-} from './quizHelpers';
+import { clampPerQuestionSeconds, getPerQuestionTimerError } from './quizHelpers';
 
 export const QUIZ_TAG_COLORS = [
 	{ name: 'Red', hex: '#EF4444' },
@@ -500,77 +495,233 @@ export function ChoiceImageControl({
 	);
 }
 
-/** Quiz-level per-question timer toggle (joins the settings row). */
-export function PerQuestionTimerToggle({ enabled, onEnabledChange, disabled = false }) {
+/** Quiz-level per-question timer toggle + time field (joins the settings row). */
+export function PerQuestionTimerToggle({
+	enabled,
+	onEnabledChange,
+	seconds,
+	onSecondsChange,
+	disabled = false
+}) {
 	return (
-		<div>
+		<div className={cn('min-w-0', enabled && 'w-full max-w-60')}>
 			<p className="text-fg mb-1.5 text-xs font-medium">Timer</p>
-			<div className="grid grid-cols-1">
-				<IconChoice
-					selected={enabled}
-					disabled={disabled}
-					icon={Timer}
-					label="Per-question timer"
-					ariaLabel="Per-question timer"
-					onClick={() => onEnabledChange(!enabled)}
-				/>
+			<div
+				className={cn(
+					enabled
+						? 'grid grid-cols-[minmax(7rem,1fr)_minmax(0,4fr)] items-start gap-1.5'
+						: 'flex'
+				)}
+			>
+				<div className="grid min-w-0 grid-cols-1">
+					<IconChoice
+						selected={enabled}
+						disabled={disabled}
+						icon={Timer}
+						label="Per-question timer"
+						ariaLabel="Per-question timer"
+						onClick={() => onEnabledChange(!enabled)}
+					/>
+				</div>
+				{enabled && (
+					<div className="min-w-0 max-w-30">
+						<TimerValueField
+							ariaLabel="Time per question"
+							value={seconds}
+							onChange={onSecondsChange}
+							disabled={disabled}
+						/>
+					</div>
+				)}
 			</div>
 		</div>
 	);
 }
 
-/** Seconds + hint for the per-question timer, rendered below the settings row. */
-export function PerQuestionTimerDetails({ enabled, seconds, onSecondsChange, disabled = false }) {
-	if (!enabled) return null;
+const TIMER_UNIT_FACTOR = { sec: 1, min: 60 };
+
+function defaultTimerUnit(value) {
+	const n = Number(value);
+	if (Number.isFinite(n) && n >= 60 && n % 60 === 0) return 'min';
+	return 'sec';
+}
+
+function formatTimerNumber(value) {
+	if (!Number.isFinite(value)) return '';
+	return String(Math.round(value * 10000) / 10000);
+}
+
+function formatTimerValueForUnit(value, unit) {
+	if (value == null || value === '') return '';
+	const n = Number(value);
+	if (!Number.isFinite(n)) return '';
+	return formatTimerNumber(n / TIMER_UNIT_FACTOR[unit]);
+}
+
+function timerRawToSeconds(raw, unit) {
+	const text = String(raw ?? '').trim();
+	if (text === '') return null;
+	const n = Number(text);
+	if (!Number.isFinite(n)) return NaN;
+	return n * TIMER_UNIT_FACTOR[unit];
+}
+
+/** Single composite free-entry timer field: input + sec/min toggle in one box. */
+function TimerValueField({
+	label = null,
+	hint = null,
+	ariaLabel,
+	value,
+	onChange,
+	disabled = false,
+	allowEmpty = false,
+	placeholder,
+	className
+}) {
+	const id = useId();
+	const errorId = `${id}-error`;
+	const [unit, setUnit] = useState(() => defaultTimerUnit(value));
+	const [raw, setRaw] = useState(() => formatTimerValueForUnit(value, defaultTimerUnit(value)));
+	const [touched, setTouched] = useState(false);
+	const lastEmittedRef = useRef(value);
+
+	useEffect(() => {
+		if (Object.is(value, lastEmittedRef.current)) return;
+		lastEmittedRef.current = value;
+		setRaw(formatTimerValueForUnit(value, unit));
+	}, [value, unit]);
+
+	const converted = timerRawToSeconds(raw, unit);
+	const error =
+		raw.trim() === '' && !touched
+			? ''
+			: getPerQuestionTimerError(converted, { allowEmpty });
+
+	const handleRawChange = (nextRaw) => {
+		setRaw(nextRaw);
+		const nextConverted = timerRawToSeconds(nextRaw, unit);
+		let emitted = nextConverted;
+		if (Number.isNaN(nextConverted)) {
+			emitted = null;
+		} else if (
+			nextConverted != null &&
+			!getPerQuestionTimerError(nextConverted)
+		) {
+			emitted = Math.round(nextConverted);
+		}
+		lastEmittedRef.current = emitted;
+		onChange?.(emitted);
+	};
+
+	const handleUnitChange = (nextUnit) => {
+		if (nextUnit === unit) return;
+		const fromRaw = timerRawToSeconds(raw, unit);
+		const propNumeric = typeof value === 'number' ? value : Number(value);
+		let base = fromRaw;
+		if (
+			fromRaw != null &&
+			Number.isFinite(fromRaw) &&
+			Number.isFinite(propNumeric) &&
+			Math.abs(fromRaw - propNumeric) < 0.51
+		) {
+			base = propNumeric;
+		}
+		setUnit(nextUnit);
+		if (base == null || !Number.isFinite(base)) {
+			setRaw('');
+			return;
+		}
+		setRaw(formatTimerValueForUnit(base, nextUnit));
+	};
+
 	return (
-		<div>
-			<Input
-				label={`Seconds per question (${PER_QUESTION_TIMER_MIN}–${PER_QUESTION_TIMER_MAX})`}
-				type="number"
-				min={PER_QUESTION_TIMER_MIN}
-				max={PER_QUESTION_TIMER_MAX}
-				value={seconds}
-				disabled={disabled}
-				onChange={(e) => {
-					const next = e.target.value;
-					if (next === '') {
-						onSecondsChange(PER_QUESTION_TIMER_DEFAULT);
-						return;
-					}
-					onSecondsChange(clampPerQuestionSeconds(next, seconds));
-				}}
-				className="py-1.5"
-			/>
+		<div className={cn('min-w-0', className)}>
+			{label && (
+				<label htmlFor={id} className="text-fg mb-1.5 block text-xs font-medium">
+					{label}
+					{hint && (
+						<span className="text-muted mt-0.5 block text-xxs font-normal">{hint}</span>
+					)}
+				</label>
+			)}
+			<div
+				className={cn(
+					'border-line bg-surface focus-within:border-primary focus-within:ring-primary/30 flex h-[42px] items-stretch overflow-hidden rounded-md border transition-colors focus-within:ring-2',
+					error && 'border-danger focus-within:border-danger focus-within:ring-danger/30',
+					disabled && 'opacity-60'
+				)}
+			>
+				<input
+					id={id}
+					type="number"
+					step="any"
+					inputMode="decimal"
+					value={raw}
+					disabled={disabled}
+					placeholder={placeholder}
+					aria-label={label ? undefined : ariaLabel}
+					aria-invalid={error ? 'true' : undefined}
+					aria-describedby={error ? errorId : undefined}
+					onChange={(e) => handleRawChange(e.target.value)}
+					onBlur={() => setTouched(true)}
+					className="text-fg placeholder:text-muted min-w-0 flex-1 bg-transparent px-2.5 text-xs outline-none disabled:cursor-not-allowed [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+				/>
+				<div
+					role="group"
+					aria-label="Timer unit"
+					className="border-line flex shrink-0 items-center gap-0.5 border-l px-0.5"
+				>
+					{[
+						{ value: 'sec', label: 'sec', aria: 'Seconds' },
+						{ value: 'min', label: 'min', aria: 'Minutes' }
+					].map((option) => (
+						<button
+							key={option.value}
+							type="button"
+							disabled={disabled}
+							aria-label={option.aria}
+							aria-pressed={unit === option.value}
+							onClick={() => handleUnitChange(option.value)}
+							className={cn(
+								'text-xxs cursor-pointer rounded px-1.5 py-1 leading-3.5 font-medium transition disabled:cursor-not-allowed disabled:opacity-50',
+								unit === option.value
+									? 'bg-primary/12 text-primary'
+									: 'text-muted hover:text-fg'
+							)}
+						>
+							{option.label}
+						</button>
+					))}
+				</div>
+			</div>
+			{error && (
+				<p id={errorId} className="text-danger mt-1 text-xs">
+					{error}
+				</p>
+			)}
 		</div>
 	);
 }
 
-/** Optional per-question seconds override when quiz timer is on. */
+/** Optional per-question timer override when quiz timer is on. */
 export function QuestionTimerOverrideField({
 	value,
 	onChange,
 	quizDefaultSeconds,
 	disabled = false
 }) {
-	const display = value == null || value === '' ? '' : String(value);
+	const defaultSeconds = clampPerQuestionSeconds(quizDefaultSeconds);
 	return (
-		<Input
-			label={`Timer override (optional, default ${clampPerQuestionSeconds(quizDefaultSeconds)}s)`}
-			type="number"
-			min={PER_QUESTION_TIMER_MIN}
-			max={PER_QUESTION_TIMER_MAX}
-			placeholder="Use quiz default"
-			value={display}
+		<TimerValueField
+			label="Timer override"
+			hint={`Optional · default ${defaultSeconds}s`}
+			ariaLabel="Timer override"
+			value={value}
+			onChange={onChange}
 			disabled={disabled}
-			onChange={(e) => {
-				const raw = e.target.value;
-				if (raw === '') {
-					onChange(null);
-					return;
-				}
-				onChange(clampPerQuestionSeconds(raw, quizDefaultSeconds));
-			}}
-			className="py-1.5"
+			allowEmpty
+			placeholder="Use quiz default"
+			className="max-w-64"
 		/>
 	);
 }

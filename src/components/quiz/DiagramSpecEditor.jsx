@@ -12,7 +12,7 @@ import {
 } from '../../lib/diagramHelpers';
 import DiagramCodePane from './DiagramCodePane';
 
-export default function DiagramSpecEditor({ value, onChange }) {
+export default function DiagramSpecEditor({ value, onChange, hideErrors = false }) {
 	const spec = useMemo(
 		() => normalizeDiagramSpec(value) || emptyDiagramSpec(),
 		[value]
@@ -120,7 +120,8 @@ export default function DiagramSpecEditor({ value, onChange }) {
 					placeholder="Write the expected diagram code — preview updates live…"
 					onChange={handleExpectedChange}
 				/>
-				{parsed.errors.length > 0 && (
+				asdasd
+				{!hideErrors && parsed.errors.length > 0 && (
 					<ul className="text-danger list-inside list-disc text-xs">
 						{parsed.errors.slice(0, 3).map((err) => (
 							<li key={`${err.line}-${err.message}`}>

@@ -95,7 +95,8 @@ export default function CodeQuizEditor({
 	placeholder = '',
 	showFormatButton = true,
 	autoFocus = false,
-	disableAutocompletion = false
+	disableAutocompletion = false,
+	fillHeight = false
 }) {
 	const theme = useThemeStore((s) => s.theme);
 	const isDark = theme === 'dark';
@@ -111,7 +112,10 @@ export default function CodeQuizEditor({
 	const editorValue = typeof value === 'string' ? value : '';
 
 	return (
-		<div className="border-line bg-surface overflow-hidden rounded-md border" style={{ minHeight }}>
+		<div
+			className="border-line bg-surface overflow-hidden rounded-md border"
+			style={{ height: fillHeight ? '100%' : undefined, minHeight: fillHeight ? 0 : minHeight }}
+		>
 			{canFormat && (
 				<div className="border-line bg-surface-2 flex items-center justify-end border-b px-2 py-1">
 					<button
@@ -128,7 +132,7 @@ export default function CodeQuizEditor({
 			<CodeMirror
 				value={editorValue}
 				autoFocus={autoFocus && !readOnly}
-				height={minHeight}
+				height={fillHeight ? '100%' : minHeight}
 				theme={isDark ? 'dark' : 'light'}
 				extensions={extensions}
 				editable={!readOnly}

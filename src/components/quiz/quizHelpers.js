@@ -1,4 +1,5 @@
 import { answersEqual } from '../../lib/mathAnswersEqual';
+import { isExternalOrStaticImageUrl, resolveQuizImageSrc } from '../../lib/quizImages';
 import {
 	chessPuzzleAnswered,
 	chessPuzzleCredit,
@@ -453,6 +454,427 @@ export function authoringSequenceFields(raw, flags = {}) {
 			? normalizeSequenceItems(source?.length ? source : defaultSequenceItems(sequenceMode))
 			: []
 	};
+}
+
+/** Map a quiz API question payload to the authoring state shape. */
+export function authoringQuestionFromApi(question, index = 0, sections = []) {
+	const raw = question || {};
+	const rawChoices = [...(raw.choices || [])].sort((a, b) => {
+		const aId = typeof a === 'object' && a !== null ? Number(a.id) || 0 : 0;
+		const bId = typeof b === 'object' && b !== null ? Number(b.id) || 0 : 0;
+		return aId - bId;
+	});
+	const choices = rawChoices.map((choice) =>
+		typeof choice === 'object' && choice !== null ? choice.text || '' : choice
+	);
+	const choiceImageUrls = rawChoices.map((choice) => {
+		if (typeof choice !== 'object' || choice === null) return '';
+		if (choice.image_url) return choice.image_url;
+		if (isExternalOrStaticImageUrl(choice.image)) return choice.image;
+		return '';
+	});
+	const choiceImagePreviews = rawChoices.map((choice, i) => {
+		const fromObj =
+			typeof choice === 'object' && choice !== null
+				? choice.image || choice.image_url || null
+				: null;
+		return resolveQuizImageSrc(fromObj || choiceImageUrls[i]) || fromObj || null;
+	});
+	const flags = flagsFromQuestionType(raw.question_type);
+	const padTo = Math.max(choices.length, flags.identification ? 1 : 4);
+	while (choices.length < padTo) choices.push('');
+	while (choiceImagePreviews.length < padTo) choiceImagePreviews.push(null);
+	while (choiceImageUrls.length < padTo) choiceImageUrls.push('');
+
+	const storedIndex = Number(raw.correct_answer_index);
+	const matchedIndex = choices.findIndex((choice) => choice === raw.correct_answer);
+	const correctAnswerIndex =
+		Number.isInteger(storedIndex) && storedIndex >= 0 && storedIndex < choices.length
+			? storedIndex
+			: matchedIndex >= 0
+				? matchedIndex
+				: 0;
+	const hasChoiceImages =
+		!!raw.has_choice_images ||
+		choiceImagePreviews.some(Boolean) ||
+		choiceImageUrls.some(Boolean);
+	const questionUrl =
+		raw.question_image_url ||
+		(isExternalOrStaticImageUrl(raw.question_image) ? raw.question_image : '');
+
+	return {
+		id: raw.id || index + 1,
+		title: raw.question || '',
+		choices,
+		choiceImages: Array(padTo).fill(null),
+		choiceImagePreviews,
+		choiceImageUrls,
+		correctAnswerIndex,
+		mathematical: flags.mathematical,
+		identification: flags.identification,
+		...authoringSequenceFields(raw, flags),
+		...authoringChessFields(raw, flags),
+		...authoringCodeFields(raw, flags),
+		...authoringDiagramFields(raw, flags),
+		randomChoices: !!raw.random_choices,
+		hasChoiceImages,
+		showChoiceImages: hasChoiceImages,
+		question_image: null,
+		question_image_preview:
+			resolveQuizImageSrc(raw.question_image || questionUrl) || raw.question_image || null,
+		question_image_url: questionUrl || '',
+		explanation: raw.explanation || '',
+		workedSolution: raw.worked_solution || '',
+		sourceCitation: raw.source_citation || '',
+		sectionKey: sections.length ? lookupAuthoringSectionKey(raw, sections) : null,
+		perQuestionTimeSeconds: parseOptionalTimerSeconds(raw.per_question_time_seconds)
+	};
+}
+
+/** Apply a single authoring field update while keeping question-type flags coherent. */
+export function updateAuthoringQuestionField(question, field, value) {
+	const next = { ...question, [field]: value };
+	if (field === 'chessPuzzle' && value === true) {
+		next.sequence = false;
+		next.codeQuiz = false;
+		next.diagramQuiz = false;
+		next.identification = false;
+		next.showChoiceImages = false;
+		next.hasChoiceImages = false;
+	}
+	if (field === 'codeQuiz' && value === true) {
+		next.sequence = false;
+		next.chessPuzzle = false;
+		next.diagramQuiz = false;
+		next.identification = false;
+		next.mathematical = false;
+		next.showChoiceImages = false;
+		next.hasChoiceImages = false;
+	}
+	if (field === 'diagramQuiz' && value === true) {
+		next.sequence = false;
+		next.chessPuzzle = false;
+		next.codeQuiz = false;
+		next.identification = false;
+		next.mathematical = false;
+		next.showChoiceImages = false;
+		next.hasChoiceImages = false;
+	}
+	if (field === 'sequence' && value === true) {
+		next.chessPuzzle = false;
+		next.codeQuiz = false;
+		next.diagramQuiz = false;
+		next.identification = false;
+		next.showChoiceImages = false;
+		next.hasChoiceImages = false;
+		next.sequenceMode = question.sequenceMode || 'gap';
+		if (!question.sequenceItems?.length) {
+			next.sequenceItems = defaultSequenceItems(next.sequenceMode);
+		}
+	}
+	if (field === 'sequenceMode' && question.sequence) {
+		if (value === 'full') {
+			next.sequenceItems = (question.sequenceItems || []).map((item) =>
+				item.role === 'given' ? { ...item, role: 'blank' } : item
+			);
+		} else if (!(question.sequenceItems || []).length) {
+			next.sequenceItems = defaultSequenceItems(value);
+		}
+	}
+	if (field === 'identification' && value === true) {
+		next.sequence = false;
+		next.chessPuzzle = false;
+		next.codeQuiz = false;
+		next.diagramQuiz = false;
+	}
+	if ((field === 'identification' || field === 'mathematical') && value === true) {
+		next.codeQuiz = false;
+		next.diagramQuiz = false;
+		next.showChoiceImages = false;
+		next.hasChoiceImages = false;
+		next.choiceImages = (question.choiceImages || []).map(() => null);
+		next.choiceImagePreviews = (question.choiceImagePreviews || []).map(() => null);
+		next.choiceImageUrls = (
+			question.choiceImageUrls || (question.choices || []).map(() => '')
+		).map(() => '');
+	}
+	return next;
+}
+
+export function toggleAuthoringChoiceImages(question) {
+	const next = !question.showChoiceImages;
+	if (next) return { ...question, showChoiceImages: true };
+	return {
+		...question,
+		showChoiceImages: false,
+		hasChoiceImages: false,
+		choiceImages: (question.choiceImages || []).map(() => null),
+		choiceImagePreviews: (question.choiceImagePreviews || []).map(() => null),
+		choiceImageUrls: (
+			question.choiceImageUrls || (question.choices || []).map(() => '')
+		).map(() => '')
+	};
+}
+
+export function removeAuthoringChoice(question, index) {
+	return {
+		...question,
+		choices: (question.choices || []).filter((_, i) => i !== index),
+		choiceImages: (question.choiceImages || []).filter((_, i) => i !== index),
+		choiceImagePreviews: (question.choiceImagePreviews || []).filter((_, i) => i !== index),
+		choiceImageUrls: (question.choiceImageUrls || []).filter((_, i) => i !== index)
+	};
+}
+
+export function addAuthoringChoice(question) {
+	return {
+		...question,
+		choices: [...(question.choices || []), ''],
+		choiceImages: [...(question.choiceImages || []), null],
+		choiceImagePreviews: [...(question.choiceImagePreviews || []), null],
+		choiceImageUrls: [...(question.choiceImageUrls || []), '']
+	};
+}
+
+export function updateAuthoringChoice(question, index, value) {
+	return {
+		...question,
+		choices: (question.choices || []).map((choice, i) => (i === index ? value : choice))
+	};
+}
+
+export function clearAuthoringQuestionImage(question) {
+	return {
+		...question,
+		question_image: null,
+		question_image_preview: null,
+		question_image_url: ''
+	};
+}
+
+export function setAuthoringQuestionImageFile(question, file, preview) {
+	return {
+		...question,
+		question_image: file,
+		question_image_preview: preview,
+		question_image_url: ''
+	};
+}
+
+export function setAuthoringQuestionImageUrl(question, url) {
+	const trimmed = String(url || '').trim();
+	return {
+		...question,
+		question_image: null,
+		question_image_url: trimmed,
+		question_image_preview: resolveQuizImageSrc(trimmed) || trimmed || null
+	};
+}
+
+export function setAuthoringChoiceImageFile(question, choiceIndex, file, preview) {
+	return {
+		...question,
+		choiceImages: (question.choiceImages || []).map((img, i) =>
+			i === choiceIndex ? file : img
+		),
+		choiceImagePreviews: (question.choiceImagePreviews || []).map((p, i) =>
+			i === choiceIndex ? preview : p
+		),
+		choiceImageUrls: (
+			question.choiceImageUrls || (question.choices || []).map(() => '')
+		).map((u, i) => (i === choiceIndex ? '' : u)),
+		hasChoiceImages: true
+	};
+}
+
+export function setAuthoringChoiceImageUrl(question, choiceIndex, url) {
+	const trimmed = String(url || '').trim();
+	const urls = [...(question.choiceImageUrls || (question.choices || []).map(() => ''))];
+	while (urls.length < (question.choices || []).length) urls.push('');
+	urls[choiceIndex] = trimmed;
+	return {
+		...question,
+		choiceImages: (question.choiceImages || []).map((img, i) =>
+			i === choiceIndex ? null : img
+		),
+		choiceImagePreviews: (question.choiceImagePreviews || []).map((p, i) =>
+			i === choiceIndex ? resolveQuizImageSrc(trimmed) || trimmed || null : p
+		),
+		choiceImageUrls: urls,
+		hasChoiceImages:
+			urls.some(Boolean) ||
+			(question.choiceImages || []).some((img, i) => i !== choiceIndex && img)
+	};
+}
+
+export function removeAuthoringChoiceImage(question, choiceIndex) {
+	return {
+		...question,
+		choiceImages: (question.choiceImages || []).map((img, i) =>
+			i === choiceIndex ? null : img
+		),
+		choiceImagePreviews: (question.choiceImagePreviews || []).map((p, i) =>
+			i === choiceIndex ? null : p
+		),
+		choiceImageUrls: (
+			question.choiceImageUrls || (question.choices || []).map(() => '')
+		).map((u, i) => (i === choiceIndex ? '' : u)),
+		hasChoiceImages:
+			(question.choiceImages || []).some((img, i) => i !== choiceIndex && img !== null) ||
+			(question.choiceImageUrls || []).some((u, i) => i !== choiceIndex && u) ||
+			(question.choiceImagePreviews || []).some((p, i) => i !== choiceIndex && p !== null)
+	};
+}
+
+function imageToBase64(file) {
+	return new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.readAsDataURL(file);
+		reader.onload = () => resolve(reader.result);
+		reader.onerror = reject;
+	});
+}
+
+async function uploadableImageValue(value) {
+	if (!value) return null;
+	if (typeof value === 'string') {
+		if (value.startsWith('data:image')) return value;
+		return null;
+	}
+	return imageToBase64(value);
+}
+
+function storedImageUrl(urlField, preview) {
+	if (urlField) return urlField;
+	if (isExternalOrStaticImageUrl(preview)) return preview;
+	return '';
+}
+
+function persistableQuestionId(value) {
+	if (typeof value === 'number' && Number.isInteger(value) && value > 0) return value;
+	if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
+		const n = Number(value.trim());
+		if (Number.isInteger(n) && n > 0) return n;
+	}
+	return null;
+}
+
+/** Serialize an authoring question for PUT/PATCH; images become base64 or URLs. */
+export async function authoringQuestionToApi(
+	question,
+	{ order, includeOrder = false, perQuestionTimerEnabled = false } = {}
+) {
+	const choices = question.choices || [];
+	const correctIndex = Math.max(
+		0,
+		Math.min(question.correctAnswerIndex || 0, Math.max(choices.length - 1, 0))
+	);
+	const choiceImageUrls = [];
+	const choiceImages = await Promise.all(
+		choices.map(async (_choice, i) => {
+			const file = question.choiceImages?.[i];
+			const url = question.choiceImageUrls?.[i] || '';
+			const preview = question.choiceImagePreviews?.[i];
+			if (file) {
+				choiceImageUrls.push('');
+				return uploadableImageValue(file);
+			}
+			const stored = storedImageUrl(url, preview);
+			choiceImageUrls.push(stored);
+			return null;
+		})
+	);
+	const hasChoiceImages =
+		!!question.hasChoiceImages ||
+		choiceImages.some(Boolean) ||
+		choiceImageUrls.some(Boolean);
+	const special = question.sequence || question.chessPuzzle || question.codeQuiz || question.diagramQuiz;
+
+	const numericId = persistableQuestionId(question.id);
+	const payload = {
+		...(includeOrder && numericId != null ? { id: numericId } : {}),
+		question: question.title || '',
+		question_type: questionTypeFromFlags(question),
+		...(includeOrder ? { order: order ?? 0 } : {}),
+		choices_array: special ? [] : choices,
+		choice_images: special ? [] : choiceImages,
+		choice_image_urls: special ? [] : choiceImageUrls,
+		correct_answer: question.diagramQuiz
+			? (question.diagramSpec?.expected_graph?.nodes || [])
+					.map((n) => n.label || n.id)
+					.join(' | ') ||
+				question.diagramSpec?.expected_code ||
+				''
+			: question.chessPuzzle
+				? (question.chessSpec?.solution_uci || []).join(' | ')
+				: question.codeQuiz
+					? question.codeSpec?.solution || ''
+					: question.sequence
+						? (question.sequenceItems || [])
+								.filter((item) => item.role === 'blank')
+								.map((item) => item.text)
+								.join(' | ')
+						: choices[correctIndex] || '',
+		correct_answer_index: correctIndex,
+		random_choices: !!question.randomChoices,
+		sequence_order_matters: question.sequenceOrderMatters !== false,
+		sequence_items: question.sequence
+			? (question.sequenceItems || []).map((item, si) => ({
+					text: item.text || '',
+					role: item.role || 'blank',
+					order: si
+				}))
+			: [],
+		chess_spec:
+			question.chessPuzzle || question.chessSpec?.fen
+				? {
+						fen: question.chessSpec?.fen || '',
+						orientation: question.chessSpec?.orientation || 'white',
+						solution_uci: question.chessSpec?.solution_uci || [],
+						arrows: question.chessSpec?.arrows || []
+					}
+				: null,
+		code_spec:
+			question.codeQuiz || question.codeSpec?.solution
+				? {
+						language: question.codeSpec?.language || 'plaintext',
+						solution: question.codeSpec?.solution || ''
+					}
+				: null,
+		diagram_spec:
+			question.diagramQuiz || question.diagramSpec?.expected_code
+				? {
+						format: question.diagramSpec?.format || 'auto',
+						starter_code: question.diagramSpec?.starter_code || '',
+						expected_code: question.diagramSpec?.expected_code || '',
+						expected_graph: question.diagramSpec?.expected_graph || {
+							format: 'unknown',
+							nodes: [],
+							edges: []
+						}
+					}
+				: null,
+		has_choice_images: hasChoiceImages,
+		explanation: question.explanation || '',
+		worked_solution: question.workedSolution || '',
+		source_citation: question.sourceCitation || '',
+		per_question_time_seconds:
+			perQuestionTimerEnabled &&
+			question.perQuestionTimeSeconds != null &&
+			question.perQuestionTimeSeconds !== ''
+				? parsePerQuestionSeconds(question.perQuestionTimeSeconds)
+				: null
+	};
+
+	if (question.question_image) {
+		payload.question_image = await uploadableImageValue(question.question_image);
+		payload.question_image_url = '';
+	} else {
+		payload.question_image = null;
+		payload.question_image_url =
+			storedImageUrl(question.question_image_url, question.question_image_preview) || '';
+	}
+	return payload;
 }
 
 export function accuracyTone(accuracy) {
@@ -1113,7 +1535,12 @@ export function buildAttemptQuery({
 	reverse = false,
 	asMultipleChoice = false,
 	practice = false,
-	reviewMode = false
+	reviewMode = false,
+	roadmapId = null,
+	nodeId = null,
+	requireFlashcard = false,
+	requireRandomOrder = false,
+	requireTimer = false
 }) {
 	const params = new URLSearchParams();
 	if (fullQuiz || !sectionIds?.length) {
@@ -1136,6 +1563,11 @@ export function buildAttemptQuery({
 	if (studyMode) params.set('study', '1');
 	if (practice) params.set('practice', '1');
 	if (reviewMode) params.set('review', '1');
+	if (roadmapId) params.set('roadmap_id', String(roadmapId));
+	if (nodeId) params.set('node_id', String(nodeId));
+	if (requireFlashcard) params.set('rf', '1');
+	if (requireRandomOrder) params.set('ro', '1');
+	if (requireTimer) params.set('rt', '1');
 	const qs = params.toString();
 	return qs ? `?${qs}` : '';
 }
@@ -1159,7 +1591,12 @@ export function parseAttemptScopeFromSearch(search) {
 		reverse: params.get('reverse') === '1' || params.get('reverse') === 'true',
 		asMultipleChoice: params.get('mc') === '1' || params.get('mc') === 'true',
 		practice: params.get('practice') === '1' || params.get('practice') === 'true',
-		reviewMode: params.get('review') === '1' || params.get('review') === 'true'
+		reviewMode: params.get('review') === '1' || params.get('review') === 'true',
+		roadmapId: params.get('roadmap_id') || null,
+		nodeId: params.get('node_id') || null,
+		requireFlashcard: params.get('rf') === '1',
+		requireRandomOrder: params.get('ro') === '1',
+		requireTimer: params.get('rt') === '1'
 	};
 }
 
@@ -1336,15 +1773,40 @@ function resolveAttemptSectionTitles(scope, sections) {
 		.filter(Boolean);
 }
 
-export const PER_QUESTION_TIMER_MIN = 10;
-export const PER_QUESTION_TIMER_MAX = 600;
+export const PER_QUESTION_TIMER_MIN = 1;
+export const PER_QUESTION_TIMER_MAX_MINUTES = 60;
+export const PER_QUESTION_TIMER_MAX = PER_QUESTION_TIMER_MAX_MINUTES * 60;
 export const PER_QUESTION_TIMER_DEFAULT = 30;
 
-/** Clamp to 10–600 seconds; invalid → fallback. */
+/** Inline validation error for a timer value in seconds (empty allowed when optional). */
+export function getPerQuestionTimerError(value, { allowEmpty = false } = {}) {
+	if (value == null || value === '') {
+		return allowEmpty ? '' : 'Enter a time per question.';
+	}
+	const n = Number(value);
+	if (!Number.isFinite(n)) return 'Enter a valid number.';
+	if (n <= 0) return 'Timer must be greater than 0.';
+	if (Math.round(n) < PER_QUESTION_TIMER_MIN) return 'Timer must be at least 1 second.';
+	if (n > PER_QUESTION_TIMER_MAX) {
+		return `Cannot exceed ${PER_QUESTION_TIMER_MAX_MINUTES} mins`;
+	}
+	return '';
+}
+
+/** Strict parse: rounded integer seconds when valid, else null. */
+export function parsePerQuestionSeconds(value) {
+	if (getPerQuestionTimerError(value)) return null;
+	return Math.round(Number(value));
+}
+
+/** Clamp to 1–3600 seconds for display/import; invalid → fallback. */
 export function clampPerQuestionSeconds(value, fallback = PER_QUESTION_TIMER_DEFAULT) {
+	if (value == null || value === '') return fallback;
 	const n = Number(value);
 	if (!Number.isFinite(n)) return fallback;
-	return Math.min(PER_QUESTION_TIMER_MAX, Math.max(PER_QUESTION_TIMER_MIN, Math.round(n)));
+	const rounded = Math.round(n);
+	if (rounded < PER_QUESTION_TIMER_MIN) return fallback;
+	return Math.min(PER_QUESTION_TIMER_MAX, Math.max(PER_QUESTION_TIMER_MIN, rounded));
 }
 
 function sequenceItemCount(question) {
@@ -1369,10 +1831,10 @@ export function resolveQuestionTimerSeconds(question, quizDefaultSeconds) {
 	return base * count;
 }
 
-/** Parse optional override from import/API (empty → null). */
+/** Parse optional override from import/API (empty/invalid → null). */
 export function parseOptionalTimerSeconds(raw) {
 	if (raw == null || raw === '') return null;
 	const n = Number(raw);
-	if (!Number.isFinite(n)) return null;
+	if (!Number.isFinite(n) || n <= 0) return null;
 	return clampPerQuestionSeconds(n);
 }

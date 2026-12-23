@@ -72,7 +72,12 @@ export function useAttemptLauncher() {
 				navigate(
 					`/quizzes/attempt/${id}${buildAttemptQuery({
 						fullQuiz: false,
-						sectionIds: initialSectionIds
+						sectionIds: initialSectionIds,
+						roadmapId: options.roadmapId ?? null,
+						nodeId: options.nodeId ?? null,
+						requireFlashcard: Boolean(options.requireFlashcard),
+						requireRandomOrder: Boolean(options.requireRandomOrder),
+						requireTimer: Boolean(options.requireTimer)
 					})}`,
 					{ state: attemptLaunchState() }
 				);

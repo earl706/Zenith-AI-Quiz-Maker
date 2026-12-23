@@ -33,7 +33,12 @@ export function nodeSectionAttemptOptions(node) {
 	return {
 		initialSectionIds: hasSection ? [sectionId] : [],
 		highlightedSectionId: hasSection ? sectionId : undefined,
-		skipModal: true
+		skipModal: true,
+		roadmapId: node?.roadmap_id ?? null,
+		nodeId: node?.id ?? null,
+		requireFlashcard: node?.require_flashcard === true,
+		requireRandomOrder: node?.require_random_question_order === true,
+		requireTimer: node?.require_per_question_timer === true
 	};
 }
 

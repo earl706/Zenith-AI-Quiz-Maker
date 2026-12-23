@@ -5,11 +5,6 @@ import {
 	BookOpen,
 	Play,
 	Pencil,
-	Layers,
-	Shuffle,
-	ListOrdered,
-	Clock,
-	HelpCircle,
 	Map as MapIcon,
 	Merge,
 	Download,
@@ -53,6 +48,7 @@ import QuestionTitle from '../components/quiz/QuestionTitle';
 import { StudyNotes } from '../components/quiz/QuestionStudyFeedback';
 import { PersistedQuizSettingsPanel } from '../components/quiz/QuizSettingsModal';
 import QuizQuestionListLayout from '../components/quiz/QuizQuestionListLayout';
+import QuestionEditModal from '../components/quiz/QuestionEditModal';
 import {
 	QUESTION_LAYOUT_SECTION,
 	useQuestionDisplayLayout,
@@ -119,7 +115,7 @@ export default function QuizPage() {
 	const [attemptsPager, setAttemptsPager] = useState({ quizId: id, page: 1 });
 	const attemptsPage = attemptsPager.quizId === id ? attemptsPager.page : 1;
 	const setAttemptsPage = (page) => setAttemptsPager({ quizId: id, page });
-	const [expandAll, setExpandAll] = useState(false);
+	const [expandAll, setExpandAll] = useState(true);
 	const [titleDraft, setTitleDraft] = useState(null);
 
 	const { data, isLoading, isError, refetch } = useQuery({
@@ -144,6 +140,33 @@ export default function QuizPage() {
 	});
 
 	const { quiz, questions, attempts, meta } = parseQuizSummary(data);
+const [editedIds, setEditedIds] = useState(() => new Set());
+const [savedQuestionsById, setSavedQuestionsById] = useState(() => new Map());
+const [editing, setEditing] = useState(null);
+const canEditQuestions = !!quiz?.uuid;
+
+const handleOpenEdit = (question, index) => {
+    if (question?.id == null || !canEditQuestions) return;
+    const latest = savedQuestionsById.get(question.id) || question;
+    setEditing({ question: latest, index });
+};
+
+const handleQuestionSaved = (savedQuestion) => {
+    const id = savedQuestion?.id ?? editing?.question?.id;
+    if (id != null && savedQuestion) {
+        setSavedQuestionsById((prev) => {
+            const next = new Map(prev);
+            next.set(id, savedQuestion);
+            return next;
+        });
+        setEditedIds((prev) => {
+            const next = new Set(prev);
+            next.add(id);
+            return next;
+        });
+    }
+    setEditing(null);
+};
 	const pagedAttempts = useMemo(
 		() => paginateClient(attempts, attemptsPage, ATTEMPTS_PAGE_SIZE),
 		[attempts, attemptsPage]
@@ -266,23 +289,15 @@ export default function QuizPage() {
 	}
 
 	const questionCount = meta.questionsLength || questions.length;
-	const isFlashcard = Boolean(quiz.flashcard_quiz);
-	const isRandom = Boolean(quiz.random_question_order);
-
-	const stats = [
-		{ label: 'Questions', value: questionCount, icon: HelpCircle },
-		{ label: 'Format', value: isFlashcard ? 'Flashcard' : 'List', icon: Layers },
-		{
-			label: 'Created',
-			value: formatDate(quiz.created_at || quiz.date_created) || '—',
-			icon: Clock
-		},
-		{
-			label: 'Sequence',
-			value: isRandom ? 'Random' : 'Ordered',
-			icon: isRandom ? Shuffle : ListOrdered
-		}
-	];
+	const createdAt = quiz.created_at || quiz.date_created;
+	const createdLabel = createdAt
+		? formatDate(
+				createdAt,
+				new Date(createdAt).getFullYear() === new Date().getFullYear()
+					? 'MMM d'
+					: 'MMM d, yyyy'
+			)
+		: '';
 
 	return (
 		<div>
@@ -329,11 +344,31 @@ export default function QuizPage() {
 					</span>
 				}
 				icon={BookOpen}
-				description={`${questionCount} question${questionCount === 1 ? '' : 's'}${
-					attempts.length > 0
-						? ` · ${attempts.length} attempt${attempts.length === 1 ? '' : 's'}`
-						: ''
-				}`}
+				description={
+					<span className="flex flex-wrap items-center gap-2">
+						<span>
+							{`${questionCount} question${questionCount === 1 ? '' : 's'}${
+								attempts.length > 0
+									? ` · ${attempts.length} attempt${attempts.length === 1 ? '' : 's'}`
+									: ''
+							}${createdLabel ? ` · ${createdLabel}` : ''}`}
+						</span>
+						{(quiz.sections?.length ?? 0) > 0 && (
+							<Badge tone="neutral">
+								{quiz.sections.length} section{quiz.sections.length === 1 ? '' : 's'}
+							</Badge>
+						)}
+						{meta.multipleChoice > 0 && (
+							<Badge tone="primary">{meta.multipleChoice} multiple choice</Badge>
+						)}
+						{meta.identification > 0 && (
+							<Badge tone="accent">{meta.identification} identification</Badge>
+						)}
+						{meta.computational > 0 && (
+							<Badge tone="warning">{meta.computational} computational</Badge>
+						)}
+					</span>
+				}
 				actions={
 					<div className="flex items-center gap-1.5 sm:gap-2">
 						<Button
@@ -424,42 +459,6 @@ export default function QuizPage() {
 				</div>
 			)}
 
-			<div className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
-				{stats.map(({ label, value, icon: Icon }) => (
-					<Card key={label} className="flex items-center gap-3 p-4">
-						<div className="bg-primary/12 text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-sm">
-							<Icon size={16} />
-						</div>
-						<div className="min-w-0">
-							<p className="text-muted text-xs">{label}</p>
-							<p className="text-fg truncate text-sm font-semibold">{value}</p>
-						</div>
-					</Card>
-				))}
-			</div>
-
-			{(meta.multipleChoice != null ||
-				meta.identification != null ||
-				meta.computational != null ||
-				(quiz.sections?.length ?? 0) > 0) && (
-				<div className="mb-8 flex flex-wrap gap-2">
-					{(quiz.sections?.length ?? 0) > 0 && (
-						<Badge tone="neutral">
-							{quiz.sections.length} section{quiz.sections.length === 1 ? '' : 's'}
-						</Badge>
-					)}
-					{meta.multipleChoice > 0 && (
-						<Badge tone="primary">{meta.multipleChoice} multiple choice</Badge>
-					)}
-					{meta.identification > 0 && (
-						<Badge tone="accent">{meta.identification} identification</Badge>
-					)}
-					{meta.computational > 0 && (
-						<Badge tone="warning">{meta.computational} computational</Badge>
-					)}
-				</div>
-			)}
-
 			<div className="flex flex-col gap-8 lg:flex-row lg:items-start">
 				<section className="min-w-0 flex-1">
 					<div className="mb-4 flex items-center justify-between gap-2">
@@ -507,24 +506,11 @@ export default function QuizPage() {
 								const codeSolution =
 									codeSpec?.solution || (codeQuiz ? resolveCorrectAnswer(question) : '');
 
-								const hasTeachingContent = Boolean(
-									String(question.explanation || '').trim() ||
-										String(question.worked_solution || question.workedSolution || '').trim() ||
-										String(question.source_citation || '').trim()
-								);
-
 								const isMcq =
 									!codeQuiz &&
 									!diagramQuiz &&
 									!isSequence(question.question_type) &&
 									!isIdentification(question.question_type);
-
-								const hasHiddenContent =
-									codeQuiz ||
-									diagramQuiz ||
-									isSequence(question.question_type) ||
-									isIdentification(question.question_type) ||
-									hasTeachingContent;
 
 								return (
 									<Card
@@ -541,9 +527,22 @@ export default function QuizPage() {
 												Question {questionNumber}
 											</span>
 											<div className="flex items-center gap-1.5">
+												{editedIds.has(question.id) && (
+													<Badge tone="accent" title="Saved for future attempts">
+														<Pencil size={10} aria-hidden /> Edited
+													</Badge>
+												)}
 												<Badge tone="neutral">{questionTypeLabel(question.question_type)}</Badge>
-												{hasHiddenContent && !expandAll && (
-													<span className="text-muted text-[0.65rem]">hover for answer</span>
+												{canEditQuestions && (
+													<Button
+														type="button"
+														variant="ghost"
+														size="sm"
+														className="cursor-pointer"
+														onClick={() => handleOpenEdit(question, index)}
+													>
+														<Pencil size={13} />
+													</Button>
 												)}
 											</div>
 										</div>
@@ -881,7 +880,17 @@ export default function QuizPage() {
 						</div>
 					)}
 				</aside>
+			{editing && (
+				<QuestionEditModal
+					open
+					onClose={() => setEditing(null)}
+					question={editing.question}
+					index={editing.index ?? 0}
+					quiz={quiz}
+					onSaved={handleQuestionSaved}
+				/>
+			)}
 			</div>
-		</div>
+	</div>
 	);
 }

@@ -23,7 +23,7 @@ export function Input({ label, error, className, id, ...props }) {
 				aria-invalid={error ? 'true' : undefined}
 				{...props}
 			/>
-			{error && <p className="text-danger text-xs">{error}</p>}
+			{error && <p className="text-danger text-xxs">{error}</p>}
 		</div>
 	);
 }

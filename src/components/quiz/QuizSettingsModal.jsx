@@ -16,10 +16,14 @@ import { Button, Card, CardBody, IconChoice, Input, Modal } from '../ui';
 import {
 	QUIZ_TAG_COLORS,
 	ImageDropzone,
-	PerQuestionTimerDetails,
 	PerQuestionTimerToggle
 } from './quizAuthoringUi';
-import { PER_QUESTION_TIMER_DEFAULT, clampPerQuestionSeconds } from './quizHelpers';
+import {
+	PER_QUESTION_TIMER_DEFAULT,
+	clampPerQuestionSeconds,
+	getPerQuestionTimerError,
+	parsePerQuestionSeconds
+} from './quizHelpers';
 
 async function fileToBase64(file) {
 	return new Promise((resolve, reject) => {
@@ -147,12 +151,14 @@ export function QuizSettingsFields({
 					<PerQuestionTimerToggle
 						enabled={perQuestionTimerEnabled}
 						onEnabledChange={onPerQuestionTimerEnabledChange}
+						seconds={perQuestionTimeSeconds}
+						onSecondsChange={onPerQuestionTimeSecondsChange}
 						disabled={disabled}
 					/>
 
 					<div>
 						<p className="text-fg mb-1.5 text-xs font-medium">Tag</p>
-						<div className="flex flex-wrap gap-1.5">
+						<div className="grid grid-cols-15 gap-1.5">
 							{QUIZ_TAG_COLORS.map((color) => (
 								<button
 									key={color.hex}
@@ -174,13 +180,6 @@ export function QuizSettingsFields({
 						</div>
 					</div>
 				</div>
-
-				<PerQuestionTimerDetails
-					enabled={perQuestionTimerEnabled}
-					seconds={perQuestionTimeSeconds}
-					onSecondsChange={onPerQuestionTimeSecondsChange}
-					disabled={disabled}
-				/>
 			</div>
 
 			<Modal
@@ -263,16 +262,18 @@ function draftFromQuiz(quiz, preferSettings = null) {
 }
 
 async function buildPersistedPayload(draft) {
+	const timerError = draft.perQuestionTimerEnabled
+		? getPerQuestionTimerError(draft.perQuestionTimeSeconds)
+		: '';
+	if (timerError) throw new Error(timerError);
 	const payload = {
 		quiz_title: String(draft.quizTitle || '').trim() || 'Untitled quiz',
 		tag_color: draft.selectedColor,
 		flashcard_quiz: draft.quizType === 'flashcard',
 		random_question_order: !!draft.randomQuestionOrder,
 		per_question_timer_enabled: !!draft.perQuestionTimerEnabled,
-		per_question_time_seconds: clampPerQuestionSeconds(
-			draft.perQuestionTimeSeconds,
-			PER_QUESTION_TIMER_DEFAULT
-		),
+		per_question_time_seconds:
+			parsePerQuestionSeconds(draft.perQuestionTimeSeconds) ?? PER_QUESTION_TIMER_DEFAULT,
 		answer_suggestions_enabled: !!draft.answerSuggestionsEnabled,
 		random_choices_all: !!draft.randomQuestionChoices
 	};
@@ -351,6 +352,12 @@ function PersistedQuizSettingsPanelInner({
 			if (!snapshot) {
 				return Promise.resolve({ ok: true, payload: savedPayloadRef.current });
 			}
+			if (
+				snapshot.perQuestionTimerEnabled &&
+				getPerQuestionTimerError(snapshot.perQuestionTimeSeconds)
+			) {
+				return Promise.resolve({ ok: false, payload: savedPayloadRef.current });
+			}
 			pendingDraftRef.current = snapshot;
 			if (loopRef.current) return loopRef.current;
 			const run = (async () => {
@@ -387,7 +394,10 @@ function PersistedQuizSettingsPanelInner({
 			const next = typeof updater === 'function' ? updater(prev) : { ...prev, ...updater };
 			draftRef.current = next;
 			setDraft(next);
-			if (save) queueSave(next);
+			const timerInvalid =
+				next.perQuestionTimerEnabled &&
+				!!getPerQuestionTimerError(next.perQuestionTimeSeconds);
+			if (save && !timerInvalid) queueSave(next);
 		},
 		[queueSave]
 	);
@@ -432,6 +442,13 @@ function PersistedQuizSettingsPanelInner({
 	};
 
 	const handleContinue = async () => {
+		const timerError = draftRef.current.perQuestionTimerEnabled
+			? getPerQuestionTimerError(draftRef.current.perQuestionTimeSeconds)
+			: '';
+		if (timerError) {
+			toast.error(timerError);
+			return;
+		}
 		const result = await queueSave(draftRef.current);
 		if (!result?.ok) return;
 		onContinue?.(result.payload ?? savedPayloadRef.current);

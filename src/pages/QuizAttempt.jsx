@@ -482,6 +482,32 @@ export default function QuizAttempt() {
 
 	const startAttempt = useCallback(async () => {
 		try {
+			// Apply roadmap mastery settings to the quiz before starting so the
+			// attempt qualifies for roadmap mastery (flashcard, shuffle, timer).
+			if (scope.roadmapId || scope.nodeId) {
+				const needsFlashcard = scope.requireFlashcard && !quizData.flashcard_quiz;
+				const needsShuffle = scope.requireRandomOrder && !quizData.random_question_order;
+				const needsTimer = scope.requireTimer && !quizData.per_question_timer_enabled;
+				if (needsFlashcard || needsShuffle || needsTimer) {
+					await api.put(`/quizzes/quiz/${id}/`, {
+						quiz_title: quizData.quiz_title,
+						tag_color: quizData.tag_color,
+						flashcard_quiz: quizData.flashcard_quiz || needsFlashcard,
+						random_question_order: quizData.random_question_order || needsShuffle,
+						per_question_timer_enabled:
+							quizData.per_question_timer_enabled || needsTimer,
+						answer_suggestions_enabled: quizData.answer_suggestions_enabled !== false
+					});
+					setQuizData((prev) => ({
+						...prev,
+						flashcard_quiz: prev.flashcard_quiz || needsFlashcard,
+						random_question_order: prev.random_question_order || needsShuffle,
+						per_question_timer_enabled:
+							prev.per_question_timer_enabled || needsTimer
+					}));
+				}
+			}
+
 			const sampleSize = scope.questionIds?.length || scope.sample;
 			await api.post(`/quizzes/quiz/attempt/${id}/`, {
 				full_quiz: scope.fullQuiz,
@@ -489,7 +515,9 @@ export default function QuizAttempt() {
 				...(sampleSize ? { question_sample_size: sampleSize } : {}),
 				...(scope.studyMode || scope.asMultipleChoice ? { study_mode: true } : {}),
 				...(scope.practice ? { practice: true } : {}),
-				...(scope.reviewMode ? { review_mode: true } : {})
+				...(scope.reviewMode ? { review_mode: true } : {}),
+				...(scope.roadmapId ? { roadmap_id: scope.roadmapId } : {}),
+				...(scope.nodeId ? { node_id: scope.nodeId } : {})
 			});
 		} catch (err) {
 			const message = err?.response?.data?.error;
@@ -507,7 +535,18 @@ export default function QuizAttempt() {
 		scope.studyMode,
 		scope.asMultipleChoice,
 		scope.practice,
-		scope.reviewMode
+		scope.reviewMode,
+		scope.roadmapId,
+		scope.nodeId,
+		scope.requireFlashcard,
+		scope.requireRandomOrder,
+		scope.requireTimer,
+		quizData.flashcard_quiz,
+		quizData.random_question_order,
+		quizData.per_question_timer_enabled,
+		quizData.quiz_title,
+		quizData.tag_color,
+		quizData.answer_suggestions_enabled
 	]);
 
 	const applyDraftUi = useCallback(

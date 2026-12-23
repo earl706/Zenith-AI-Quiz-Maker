@@ -83,7 +83,9 @@ import {
 	questionAuthoringCardId,
 	PER_QUESTION_TIMER_DEFAULT,
 	clampPerQuestionSeconds,
+	getPerQuestionTimerError,
 	parseOptionalTimerSeconds,
+	parsePerQuestionSeconds,
 	flagsFromQuestionType,
 	authoringSequenceFields,
 	authoringChessFields,
@@ -259,7 +261,7 @@ export default function CreateQuizPage() {
 	const [imageQuestionBudget, setImageQuestionBudget] = useState('default');
 	const [reviseOpen, setReviseOpen] = useState(false);
 	const [jsonView, setJsonView] = useState(false);
-	const [expandAll, setExpandAll] = useState(false);
+	const [expandAll, setExpandAll] = useState(true);
 	const [templatesOpen, setTemplatesOpen] = useState(false);
 	const [templates, setTemplates] = useState([]);
 	const [templatesLoading, setTemplatesLoading] = useState(false);
@@ -895,6 +897,20 @@ export default function CreateQuizPage() {
 
 	const handleCreateQuiz = async (e) => {
 		e.preventDefault();
+		if (perQuestionTimerEnabled) {
+			const timerError = getPerQuestionTimerError(perQuestionTimeSeconds);
+			if (timerError) {
+				toast.error(timerError);
+				return;
+			}
+			const overrideError = questions
+				.map((q) => getPerQuestionTimerError(q.perQuestionTimeSeconds, { allowEmpty: true }))
+				.find(Boolean);
+			if (overrideError) {
+				toast.error(overrideError);
+				return;
+			}
+		}
 		try {
 			setCreating(true);
 			const formData = new FormData();
@@ -904,7 +920,7 @@ export default function CreateQuizPage() {
 			formData.append('perQuestionTimer', perQuestionTimerEnabled);
 			formData.append(
 				'perQuestionTimeSeconds',
-				clampPerQuestionSeconds(perQuestionTimeSeconds, PER_QUESTION_TIMER_DEFAULT)
+				parsePerQuestionSeconds(perQuestionTimeSeconds) ?? PER_QUESTION_TIMER_DEFAULT
 			);
 			formData.append('answerSuggestions', answerSuggestionsEnabled);
 			formData.append('tag_color', selectedColor);
@@ -980,10 +996,10 @@ export default function CreateQuizPage() {
 					question.perQuestionTimeSeconds != null &&
 					question.perQuestionTimeSeconds !== ''
 				) {
-					formData.append(
-						`questions[${qi}][perQuestionTimeSeconds]`,
-						clampPerQuestionSeconds(question.perQuestionTimeSeconds)
-					);
+					const overrideSeconds = parsePerQuestionSeconds(question.perQuestionTimeSeconds);
+					if (overrideSeconds != null) {
+						formData.append(`questions[${qi}][perQuestionTimeSeconds]`, overrideSeconds);
+					}
 				}
 				const choiceUrls = question.choiceImageUrls || [];
 				const hasChoiceImages =
@@ -1699,6 +1715,7 @@ export default function CreateQuizPage() {
 																		onChange={(spec) =>
 																			handleInputChange(question.id, 'diagramSpec', spec)
 																		}
+																		hideErrors={true}
 																	/>
 															)}
 
