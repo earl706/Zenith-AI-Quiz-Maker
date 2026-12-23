@@ -990,6 +990,7 @@ function FsrsSettingsModal({ open, onClose, roadmap }) {
 				<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
 					<Input
 						label="Desired retention (0.70–0.99)"
+						description="Chance of remembering a question when it's due. Higher = reviews show up sooner."
 						type="number"
 						min={0.7}
 						max={0.99}
@@ -999,6 +1000,8 @@ function FsrsSettingsModal({ open, onClose, roadmap }) {
 					/>
 					<Input
 						label="Daily new question limit"
+						description="Max brand-new questions per study day, after due reviews. 0 means none."
+						placement="left"
 						type="number"
 						min={0}
 						max={500}
@@ -1007,6 +1010,7 @@ function FsrsSettingsModal({ open, onClose, roadmap }) {
 					/>
 					<Input
 						label="Mastery stability (days)"
+						description="Days a question's memory must last before its section can count as mastered."
 						type="number"
 						min={1}
 						max={3650}
@@ -1015,6 +1019,8 @@ function FsrsSettingsModal({ open, onClose, roadmap }) {
 					/>
 					<Input
 						label="Coverage required (%)"
+						description="Share of a section's questions that must be stable and retained for the section to count mastered."
+						placement="left"
 						type="number"
 						min={0}
 						max={100}
@@ -1023,6 +1029,7 @@ function FsrsSettingsModal({ open, onClose, roadmap }) {
 					/>
 					<Input
 						label="Retention required (%)"
+						description="Minimum predicted recall chance each question must hit to count toward coverage."
 						type="number"
 						min={0}
 						max={100}
@@ -1115,7 +1122,11 @@ function RoadmapDetail({ roadmap, onBack }) {
 		: [];
 
 	const startDueReview = (item) => {
-		const path = buildDueReviewAttemptPath(item);
+		const path = buildDueReviewAttemptPath(item, {
+			requireFlashcard: item.require_flashcard,
+			requireRandomOrder: item.require_random_order,
+			requireTimer: item.require_timer
+		});
 		if (!path) {
 			toast.error('This review group has no linked questions.');
 			return;
