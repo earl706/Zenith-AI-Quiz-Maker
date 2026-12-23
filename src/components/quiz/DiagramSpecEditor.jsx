@@ -120,7 +120,6 @@ export default function DiagramSpecEditor({ value, onChange, hideErrors = false 
 					placeholder="Write the expected diagram code — preview updates live…"
 					onChange={handleExpectedChange}
 				/>
-				asdasd
 				{!hideErrors && parsed.errors.length > 0 && (
 					<ul className="text-danger list-inside list-disc text-xs">
 						{parsed.errors.slice(0, 3).map((err) => (
