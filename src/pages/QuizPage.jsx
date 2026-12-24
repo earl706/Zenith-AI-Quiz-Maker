@@ -506,11 +506,6 @@ const handleQuestionSaved = (savedQuestion) => {
 								const codeSolution =
 									codeSpec?.solution || (codeQuiz ? resolveCorrectAnswer(question) : '');
 
-								const isMcq =
-									!codeQuiz &&
-									!diagramQuiz &&
-									!isSequence(question.question_type) &&
-									!isIdentification(question.question_type);
 
 								return (
 									<Card
@@ -585,53 +580,67 @@ const handleQuestionSaved = (savedQuestion) => {
 												!isSequence(question.question_type) &&
 												!isIdentification(question.question_type) &&
 												choices.length > 0 && (
-													<div
-														className={
-															math
-																? 'flex w-full flex-col items-stretch gap-3'
-																: 'flex flex-wrap justify-center gap-2'
-														}
-													>
-														{choices.map((choice, ci) => {
-															const {
-																text: choiceText,
-																image: choiceImage,
-																id: choiceId
-															} = getChoiceData(choice);
-															if (!choiceText && !choiceImage) return null;
+												<div
+													className={
+														math
+															? 'flex w-full flex-col items-stretch gap-3'
+															: 'grid grid-cols-2 gap-2'
+													}
+												>
+													{choices.map((choice, ci) => {
+														const {
+															text: choiceText,
+															image: choiceImage,
+															id: choiceId
+														} = getChoiceData(choice);
+														if (!choiceText && !choiceImage) return null;
+														const isCorrectChoice = answersEqual(
+															choiceText,
+															resolveCorrectAnswer(question),
+															{
+																mathematical: math,
+																questionType: question.question_type
+															}
+														);
 
-															return (
-																<div
-																	key={choiceId ?? ci}
-																	className={cn(
-																		'bg-surface-2 flex flex-col gap-2 rounded-md',
-																		math
-																			? 'w-full max-w-full min-w-0 items-stretch px-5 py-4'
-																			: 'max-w-full min-w-30 items-center px-4 py-2.5 wrap-anywhere sm:max-w-3xl'
-																	)}
-																>
-																	{choiceImage && (
-																		<img
-																			src={resolveQuizImageSrc(choiceImage) || choiceImage}
-																			alt=""
-																			className="mx-auto max-h-20 rounded-md object-cover"
-																		/>
-																	)}
-																	{choiceText &&
-																		(math ? (
-																			<div className="w-full min-w-0 py-1 text-left">
-																				<MathRenderer expression={choiceText} displayMode />
-																			</div>
-																		) : (
-																			<span className="text-fg text-center text-sm font-medium break-words wrap-anywhere">
-																				{choiceText}
-																			</span>
-																		))}
-																</div>
-															);
-														})}
-													</div>
-												)}
+														return (
+															<div
+																key={choiceId ?? ci}
+																className={cn(
+																	'relative flex flex-col gap-2 rounded-md',
+																	isCorrectChoice ? 'bg-success/15 text-success' : 'bg-surface-2 text-fg',
+																	math
+																		? 'w-full max-w-full min-w-0 items-stretch px-5 py-4'
+																		: 'w-full min-w-0 items-center px-4 py-2.5 wrap-anywhere'
+																)}
+															>
+																{choiceImage && (
+																	<img
+																		src={resolveQuizImageSrc(choiceImage) || choiceImage}
+																		alt=""
+																		className="mx-auto max-h-20 rounded-md object-cover"
+																	/>
+																)}
+																{choiceText &&
+																	(math ? (
+																		<div className="w-full min-w-0 py-1 text-left">
+																			<MathRenderer expression={choiceText} displayMode />
+																		</div>
+																	) : (
+																		<span
+																			className={cn(
+																				'text-center text-sm font-medium break-words wrap-anywhere',
+																				isCorrectChoice ? 'text-success' : 'text-fg'
+																			)}
+																		>
+																			{choiceText}
+																		</span>
+																	))}
+															</div>
+														);
+													})}
+												</div>
+											)}
 
 													</div>
 												}
@@ -647,74 +656,6 @@ const handleQuestionSaved = (savedQuestion) => {
 														) : (
 															<p className="text-fg text-sm">{resolveCorrectAnswer(question)}</p>
 														)}
-													</div>
-												)}
-
-												{isMcq && choices.length > 0 && (
-													<div>
-														<p className="text-muted mb-1.5 text-[0.65rem] font-medium tracking-wider uppercase">
-															Correct answer
-														</p>
-														<ul className="space-y-1.5">
-															{choices.map((choice, ci) => {
-																const {
-																	text: choiceText,
-																	image: choiceImage,
-																	id: choiceId
-																} = getChoiceData(choice);
-																const isCorrectChoice = answersEqual(
-																	choiceText,
-																	resolveCorrectAnswer(question),
-																	{
-																		mathematical: math,
-																		questionType: question.question_type
-																	}
-																);
-																return (
-																	<li
-																		key={choiceId ?? ci}
-																		className={cn(
-																			'flex max-w-full min-w-0 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium',
-																			isCorrectChoice
-																				? 'bg-success/15 text-success'
-																				: 'bg-surface-2 text-muted',
-																			math ? 'text-left' : 'text-center'
-																		)}
-																	>
-																		{isCorrectChoice && (
-																			<Check size={14} className="shrink-0" aria-hidden />
-																		)}
-																		<div
-																			className={cn(
-																				'min-w-0 flex-1',
-																				math && 'overflow-x-auto'
-																			)}
-																		>
-																			{choiceImage && (
-																				<img
-																					src={
-																						resolveQuizImageSrc(choiceImage) ||
-																						choiceImage
-																					}
-																					alt=""
-																					className="mx-auto mb-2 max-h-20 rounded-md object-cover"
-																				/>
-																			)}
-																			{math ? (
-																				<MathRenderer
-																					expression={choiceText}
-																					displayMode={false}
-																				/>
-																			) : (
-																				<span className="break-words wrap-anywhere">
-																					{choiceText}
-																				</span>
-																			)}
-																		</div>
-																	</li>
-																);
-															})}
-														</ul>
 													</div>
 												)}
 

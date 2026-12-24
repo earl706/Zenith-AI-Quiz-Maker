@@ -180,6 +180,7 @@ export default function EditQuizPage() {
 	const [imagePreview, setImagePreview] = useState(null);
 	const [reviseOpen, setReviseOpen] = useState(false);
 	const [jsonView, setJsonView] = useState(false);
+	const [jsonAllSections, setJsonAllSections] = useState(true);
 	const [expandAll, setExpandAll] = useState(true);
 
 	const getDraft = useCallback(
@@ -206,6 +207,23 @@ export default function EditQuizPage() {
 	const reviewing = aiProposal.isReviewing;
 	const authoringQuestions = reviewing ? aiProposal.displayQuestions || [] : questions;
 	const authoringSections = reviewing ? aiProposal.displaySections || [] : sections;
+
+	const sectionGroups = useMemo(
+		() => questionsGroupedBySection(authoringQuestions, authoringSections),
+		[authoringQuestions, authoringSections]
+	);
+	const sectionLayoutAvailable = canUseSectionQuestionLayout(authoringSections);
+	const [questionLayout, setQuestionLayout] = useQuestionDisplayLayout();
+	const effectiveQuestionLayout =
+		questionLayout === QUESTION_LAYOUT_SECTION && sectionLayoutAvailable
+			? QUESTION_LAYOUT_SECTION
+			: QUESTION_LAYOUT_SCROLL;
+	const [sectionPage, setSectionPage, setActiveSectionKey] = useSectionPageIndex(sectionGroups);
+	const activeJsonSectionGroup =
+		authoringSections.length > 0 ? sectionGroups[sectionPage] ?? sectionGroups[0] : null;
+	const activeJsonSection = activeJsonSectionGroup?.section || null;
+	const jsonSectionKey =
+		!jsonAllSections && activeJsonSection?.clientKey ? activeJsonSection.clientKey : null;
 
 	const quizJsonMeta = useMemo(
 		() => ({
@@ -236,20 +254,9 @@ export default function EditQuizPage() {
 		setSections,
 		quizMeta: quizJsonMeta,
 		persistIds: true,
-		disabled: reviewing
+		disabled: reviewing,
+		sectionKey: jsonSectionKey
 	});
-
-	const sectionGroups = useMemo(
-		() => questionsGroupedBySection(authoringQuestions, authoringSections),
-		[authoringQuestions, authoringSections]
-	);
-	const sectionLayoutAvailable = canUseSectionQuestionLayout(authoringSections);
-	const [questionLayout, setQuestionLayout] = useQuestionDisplayLayout();
-	const effectiveQuestionLayout =
-		questionLayout === QUESTION_LAYOUT_SECTION && sectionLayoutAvailable
-			? QUESTION_LAYOUT_SECTION
-			: QUESTION_LAYOUT_SCROLL;
-	const [sectionPage, setSectionPage, setActiveSectionKey] = useSectionPageIndex(sectionGroups);
 	const visibleSectionGroups =
 		effectiveQuestionLayout === QUESTION_LAYOUT_SECTION
 			? sectionGroups[sectionPage]
@@ -701,20 +708,43 @@ export default function EditQuizPage() {
 				</div>
 
 				{jsonView ? (
-					<Suspense fallback={<Card className="text-muted p-5 text-sm">Loading JSON editor…</Card>}>
-						<QuizJsonEditor
-							jsonText={quizJson.jsonText}
-							diagnostics={quizJson.diagnostics}
-							disabled={reviewing}
-							persistIds
-							onChange={quizJson.applyJsonText}
-							onFocus={quizJson.onJsonFocus}
-							onBlur={quizJson.onJsonBlur}
-							onFormat={quizJson.formatFromForm}
-							onCopy={quizJson.copyJson}
-							onDownload={quizJson.downloadJson}
-						/>
-					</Suspense>
+					<>
+						{authoringSections.length > 0 && (
+							<SectionQuestionNavigator
+								groups={sectionGroups}
+								sectionPage={sectionPage}
+								onSectionPageChange={(next) => {
+									setJsonAllSections(false);
+									setSectionPage(next);
+								}}
+								showAllOption
+								allActive={jsonAllSections}
+								onAllSelect={() => setJsonAllSections(true)}
+								className="mb-3"
+							/>
+						)}
+						<Suspense
+							fallback={<Card className="text-muted p-5 text-sm">Loading JSON editor…</Card>}
+						>
+							<QuizJsonEditor
+								jsonText={quizJson.jsonText}
+								diagnostics={quizJson.diagnostics}
+								disabled={reviewing}
+								persistIds
+								scopeTitle={
+									jsonSectionKey
+										? activeJsonSection?.title || 'Untitled section'
+										: null
+								}
+								onChange={quizJson.applyJsonText}
+								onFocus={quizJson.onJsonFocus}
+								onBlur={quizJson.onJsonBlur}
+								onFormat={quizJson.formatFromForm}
+								onCopy={quizJson.copyJson}
+								onDownload={quizJson.downloadJson}
+							/>
+						</Suspense>
+					</>
 				) : (
 					<>
 						{effectiveQuestionLayout === QUESTION_LAYOUT_SECTION && sectionLayoutAvailable && (
@@ -891,7 +921,7 @@ export default function EditQuizPage() {
 														showAnswer={reviewing || isAnswerVisible(question.id)}
 														questionFace={
 															<p className="text-muted text-xs">
-																{answerSummary} · hover or click to edit
+																{answerSummary}
 															</p>
 														}
 														answerFace={

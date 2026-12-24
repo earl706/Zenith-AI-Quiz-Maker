@@ -20,7 +20,6 @@ import {
 import {
 	roadmapsApi,
 	useBulkRoadmapMastery,
-	useConvertRoadmapToFsrs,
 	useForkRoadmap,
 	useForkRoadmapFromQuiz,
 	usePatchRoadmapNode,
@@ -103,14 +102,7 @@ function RoadmapListCard({
 					<div className="min-w-0 flex-1">
 						<div className="flex items-start justify-between gap-2">
 							<div className="min-w-0">
-								<div className="flex min-w-0 items-center gap-1.5">
-									<h3 className="text-fg truncate font-semibold">{roadmap.title}</h3>
-									{roadmap.scheduling_strategy === 'fsrs' ? (
-										<Badge tone="primary" className="shrink-0 text-[10px]">
-											FSRS
-										</Badge>
-									) : null}
-								</div>
+								<h3 className="text-fg truncate font-semibold">{roadmap.title}</h3>
 								<p className="text-muted mt-0.5 text-xs">
 									{roadmap.progress?.mastered}/{roadmap.progress?.total} nodes mastered
 								</p>
@@ -344,7 +336,6 @@ function ForkModal({ open, onClose, catalog, quizSources }) {
 	const [source, setSource] = useState('template'); // template | quiz
 	const [slug, setSlug] = useState('');
 	const [quizUuid, setQuizUuid] = useState('');
-	const [useFsrs, setUseFsrs] = useState(false);
 	const [deadline, setDeadline] = useState('');
 	const [title, setTitle] = useState('');
 	const [hoursPerWeek, setHoursPerWeek] = useState(DEFAULT_HOURS_PER_WEEK);
@@ -364,7 +355,6 @@ function ForkModal({ open, onClose, catalog, quizSources }) {
 		setSource('template');
 		setSlug('');
 		setQuizUuid('');
-		setUseFsrs(false);
 		setDeadline('');
 		setTitle('');
 		setHoursPerWeek(DEFAULT_HOURS_PER_WEEK);
@@ -396,7 +386,6 @@ function ForkModal({ open, onClose, catalog, quizSources }) {
 					template_slug: slug,
 					deadline: deadline || null,
 					title: title || undefined,
-					...(useFsrs ? { scheduling_strategy: 'fsrs' } : {}),
 					...capacityBody()
 				},
 				{
@@ -416,7 +405,6 @@ function ForkModal({ open, onClose, catalog, quizSources }) {
 				quiz_uuid: quizUuid,
 				deadline: deadline || null,
 				title: title || undefined,
-				...(useFsrs ? { scheduling_strategy: 'fsrs' } : {}),
 				...capacityBody()
 			},
 			{
@@ -502,21 +490,6 @@ function ForkModal({ open, onClose, catalog, quizSources }) {
 					With a deadline, the last section lands on that date; earlier sections are spaced evenly
 					backward (equal gaps, including lead-in after today).
 				</p>
-				<label className="text-fg flex cursor-pointer items-start gap-2 text-xs">
-					<input
-						type="checkbox"
-						className="mt-0.5 h-4 w-4 cursor-pointer accent-[var(--primary)]"
-						checked={useFsrs}
-						onChange={(e) => setUseFsrs(e.target.checked)}
-					/>
-					<span>
-						Use FSRS spaced repetition
-						<span className="text-muted block text-[11px]">
-							Question-level memory schedules due reviews and replaces attempt-based mastery.
-							Leave off for legacy mastery.
-						</span>
-					</span>
-				</label>
 				<RoadmapCapacityFields
 					hoursPerWeek={hoursPerWeek}
 					onHoursPerWeek={setHoursPerWeek}
@@ -955,12 +928,12 @@ function FsrsSettingsModal({ open, onClose, roadmap }) {
 			},
 			{
 				onSuccess: () => {
-					toast.success('FSRS settings saved — mastery refreshed.');
+					toast.success('Mastery settings saved — mastery refreshed.');
 					queryClient.invalidateQueries({ queryKey: ['dashboard'] });
 					onClose();
 				},
 				onError: (err) =>
-					toast.error(err.response?.data?.detail || 'Could not update FSRS settings.')
+					toast.error(err.response?.data?.detail || 'Could not update mastery settings.')
 			}
 		);
 	};
@@ -969,7 +942,7 @@ function FsrsSettingsModal({ open, onClose, roadmap }) {
 		<Modal
 			open={open}
 			onClose={onClose}
-			title="FSRS scheduling & mastery"
+			title="Mastery settings"
 			size="md"
 			footer={
 				<>
@@ -977,16 +950,12 @@ function FsrsSettingsModal({ open, onClose, roadmap }) {
 						Cancel
 					</Button>
 					<Button loading={update.isPending} onClick={save}>
-						Save FSRS settings
+						Save
 					</Button>
 				</>
 			}
 		>
 			<div className="space-y-3">
-				<p className="text-muted text-xs leading-relaxed">
-					Question-level memory drives due reviews. Mastery requires enough stable, retained
-					questions per section; decay can demote a section without re-locking its dependents.
-				</p>
 				<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
 					<Input
 						label="Desired retention (0.70–0.99)"
@@ -1056,7 +1025,6 @@ function RoadmapDetail({ roadmap, onBack }) {
 	const [resetScheduleOpen, setResetScheduleOpen] = useState(false);
 	const [remindersOpen, setRemindersOpen] = useState(false);
 	const [fsrsSettingsOpen, setFsrsSettingsOpen] = useState(false);
-	const [convertOpen, setConvertOpen] = useState(false);
 	const [mobileTab, setMobileTab] = useState('path');
 	const [pathPage, setPathPage] = useState(1);
 	const [todayPage, setTodayPage] = useState(1);
@@ -1065,8 +1033,6 @@ function RoadmapDetail({ roadmap, onBack }) {
 	const dueNodeCount = useMemo(() => nodes.filter((n) => n?.due_date).length, [nodes]);
 	const resync = useResyncRoadmap();
 	const resetSchedule = useResetRoadmapSchedule();
-	const convertToFsrs = useConvertRoadmapToFsrs();
-	const isFsrs = roadmap.scheduling_strategy === 'fsrs';
 	const sourceQuizUuid = roadmap.linked_quiz_uuid
 		? String(roadmap.linked_quiz_uuid)
 		: roadmap.source_quiz_uuid
@@ -1113,13 +1079,9 @@ function RoadmapDetail({ roadmap, onBack }) {
 	const { data: fsrsPlanData } = useQuery({
 		queryKey: ['roadmaps', 'detail', roadmap.id, 'fsrs-plan'],
 		queryFn: () => get(`/roadmaps/${roadmap.id}/fsrs-plan/`),
-		enabled: isFsrs,
 		staleTime: 30_000
 	});
 	const dueReviewItems = Array.isArray(fsrsPlanData?.reviews) ? fsrsPlanData.reviews : [];
-	const newQuestionGroups = Array.isArray(fsrsPlanData?.new_questions)
-		? fsrsPlanData.new_questions
-		: [];
 
 	const startDueReview = (item) => {
 		const path = buildDueReviewAttemptPath(item, {
@@ -1132,17 +1094,6 @@ function RoadmapDetail({ roadmap, onBack }) {
 			return;
 		}
 		navigate(path, { state: { attemptLaunchAt: Date.now() } });
-	};
-
-	const handleConvertToFsrs = () => {
-		convertToFsrs.mutate(roadmap.id, {
-			onSuccess: () => {
-				toast.success('Roadmap converted to FSRS.');
-				setConvertOpen(false);
-			},
-			onError: (err) =>
-				toast.error(err.response?.data?.detail || 'Could not convert roadmap to FSRS.')
-		});
 	};
 
 	const handleResync = () => {
@@ -1167,7 +1118,7 @@ function RoadmapDetail({ roadmap, onBack }) {
 		const created = result?.created ?? 0;
 		const updated = result?.updated ?? 0;
 		const skipped = result?.skipped ?? 0;
-		const list = result?.listName || 'Zenith Quiz Maker';
+		const list = result?.listName || 'Zenith';
 		const parts = [];
 		if (created) parts.push(`${created} created`);
 		if (updated) parts.push(`${updated} updated`);
@@ -1202,7 +1153,7 @@ function RoadmapDetail({ roadmap, onBack }) {
 
 	const nodeCardProps = {
 		sourceQuizUuid,
-		showEdit: !isFsrs,
+		showEdit: true,
 		onViewQuiz: handleViewQuiz,
 		onAttemptSection: handleAttemptSection,
 		onUnlinkedQuiz: handleUnlinkedQuiz
@@ -1251,19 +1202,17 @@ function RoadmapDetail({ roadmap, onBack }) {
 					)}
 				</div>
 				<div className="mt-auto flex shrink-0 flex-col gap-1">
-					{!isFsrs && (
-						<div className="flex justify-end">
-							<Button
-								size="sm"
-								variant="secondary"
-								className="h-7 text-xs"
-								disabled={!nodes.length}
-								onClick={() => setBulkOpen(true)}
-							>
-								Set all gates
-							</Button>
-						</div>
-					)}
+					<div className="flex justify-end">
+						<Button
+							size="sm"
+							variant="secondary"
+							className="h-7 text-xs"
+							disabled={!nodes.length}
+							onClick={() => setBulkOpen(true)}
+						>
+							Set all gates
+						</Button>
+					</div>
 					<CompactPager
 						page={pagedPath.page}
 						totalPages={pagedPath.total_pages}
@@ -1281,12 +1230,11 @@ function RoadmapDetail({ roadmap, onBack }) {
 			<CardHeader
 				className="shrink-0 p-3"
 				title="Tasks today"
-				subtitle={<span className="text-[10px]">Due today + overdue</span>}
 			/>
 			<CardBody className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden p-3 pt-0">
 				<div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
 					{!pagedToday.results.length ? (
-						<p className="text-muted text-xs">Nothing due today — you may be ahead or done.</p>
+						<p className="text-muted text-xs">Nothing due today</p>
 					) : (
 						pagedToday.results.map((n) => (
 							<RoadmapNodeCard
@@ -1317,7 +1265,6 @@ function RoadmapDetail({ roadmap, onBack }) {
 			<CardHeader
 				className="shrink-0 p-3"
 				title="Weekly calendar"
-				subtitle={<span className="text-[10px]">Daily dues by week</span>}
 			/>
 			<CardBody className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden p-3 pt-0">
 				<div className="min-h-0 flex-1 overflow-y-auto">
@@ -1344,28 +1291,15 @@ function RoadmapDetail({ roadmap, onBack }) {
 					← All roadmaps
 				</Button>
 				<div className="flex flex-wrap items-center gap-2">
-					{isFsrs ? <Badge tone="primary">FSRS</Badge> : <Badge tone="default">Legacy</Badge>}
-					{isFsrs ? (
-						<Button
-							size="sm"
-							variant="secondary"
-							className="h-8"
-							onClick={() => setFsrsSettingsOpen(true)}
-							title="FSRS retention, pacing and mastery thresholds"
-						>
-							FSRS settings
-						</Button>
-					) : (
-						<Button
-							size="sm"
-							variant="secondary"
-							className="h-8"
-							onClick={() => setConvertOpen(true)}
-							title="Switch this roadmap to question-level FSRS scheduling"
-						>
-							Use FSRS
-						</Button>
-					)}
+					<Button
+						size="sm"
+						variant="secondary"
+						className="h-8"
+						onClick={() => setFsrsSettingsOpen(true)}
+						title="Mastery retention, pacing and thresholds"
+					>
+						Mastery settings
+					</Button>
 					{roadmap.source_quiz_uuid && (
 						<Button
 							size="sm"
@@ -1415,69 +1349,33 @@ function RoadmapDetail({ roadmap, onBack }) {
 			</div>
 
 			{budget ? <RoadmapCapacityStrip budget={budget} progress={roadmap.progress} /> : null}
-			{isFsrs ? (
-				<div className="border-line bg-surface shrink-0 space-y-2 rounded-md border px-2.5 py-2">
-					<div className="flex flex-wrap items-center justify-between gap-2">
-						<p className="text-fg text-xs font-medium">FSRS today</p>
-						<p className="text-muted text-[11px]">
-							{fsrsPlanData?.summary?.review_due_count || 0} review
-							{(fsrsPlanData?.summary?.review_due_count || 0) === 1 ? '' : 's'} due
-							{fsrsPlanData?.pacing
-								? ` · ${fsrsPlanData.summary.new_question_count || 0}/${fsrsPlanData.pacing.daily_new_question_limit} new questions`
-								: ''}
-							{fsrsPlanData?.summary?.review_minutes
-								? ` · ~${fsrsPlanData.summary.review_minutes} min`
-								: ''}
-						</p>
-					</div>
-					{dueReviewItems.length ? (
-						<div className="grid grid-cols-1 gap-1.5 md:grid-cols-2">
-							{dueReviewItems.map((item) => (
-								<DueReviewRow
-									key={item.id}
-									item={item}
-									onReview={startDueReview}
-									compact
-								/>
-							))}
-						</div>
-					) : (
-						<p className="text-muted text-[11px]">No question reviews due right now.</p>
-					)}
-					{newQuestionGroups.length ? (
-						<div className="space-y-1">
-							<p className="text-muted text-[11px] font-medium">
-								Suggested new questions (capacity after due reviews)
-							</p>
-							<div className="grid grid-cols-1 gap-1.5 md:grid-cols-2">
-								{newQuestionGroups.map((item) => (
-									<div
-										key={item.id}
-										className="border-line flex items-center justify-between gap-2 rounded border px-2 py-1.5"
-									>
-										<p className="text-fg min-w-0 flex-1 truncate text-xs">
-											{item.node_title} · {item.new_count} new
-											{item.estimated_minutes
-												? ` · ~${item.estimated_minutes} min`
-												: ''}
-										</p>
-										<Button
-											size="sm"
-											variant="secondary"
-											className="h-7 shrink-0 text-xs"
-											onClick={() => startDueReview(item)}
-										>
-											Start
-										</Button>
-									</div>
-								))}
-							</div>
-						</div>
-					) : fsrsPlanData?.pacing && !fsrsPlanData.pacing.study_day ? (
-						<p className="text-muted text-[11px]">Today is not a study day.</p>
-					) : null}
+			<div className="border-line bg-surface shrink-0 space-y-2 rounded-md border px-2.5 py-2">
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<p className="text-fg text-xs font-medium">Mastery today</p>
+					<p className="text-muted text-[11px]">
+						{fsrsPlanData?.summary?.review_due_count || 0} review
+						{(fsrsPlanData?.summary?.review_due_count || 0) === 1 ? '' : 's'} due
+						{fsrsPlanData?.summary?.review_minutes
+							? ` · ~${fsrsPlanData.summary.review_minutes} min`
+							: ''}
+					</p>
 				</div>
-			) : null}
+				{dueReviewItems.length ? (
+					<div className="grid grid-cols-1 gap-1.5 md:grid-cols-2">
+						{dueReviewItems.map((item) => (
+							<DueReviewRow
+								key={item.id}
+								item={item}
+								onReview={startDueReview}
+								compact
+							/>
+						))}
+					</div>
+				) : (
+					<p className="text-muted text-[11px]">No question reviews due right now.</p>
+				)}
+
+			</div>
 			{roadmap.activity?.days?.length ? (
 				<div className="border-line bg-surface shrink-0 rounded-md border px-2.5 py-2">
 					<RoadmapActivityStrip activity={roadmap.activity} />
@@ -1521,37 +1419,12 @@ function RoadmapDetail({ roadmap, onBack }) {
 				roadmapId={roadmap.id}
 				node={editNode}
 			/>
-			{!isFsrs && (
-				<BulkMasteryModal open={bulkOpen} onClose={() => setBulkOpen(false)} roadmap={roadmap} />
-			)}
+			<BulkMasteryModal open={bulkOpen} onClose={() => setBulkOpen(false)} roadmap={roadmap} />
 			<FsrsSettingsModal
 				open={fsrsSettingsOpen}
 				onClose={() => setFsrsSettingsOpen(false)}
 				roadmap={roadmap}
 			/>
-			<Modal
-				open={convertOpen}
-				onClose={() => setConvertOpen(false)}
-				title="Convert roadmap to FSRS?"
-				size="sm"
-				footer={
-					<>
-						<Button variant="secondary" onClick={() => setConvertOpen(false)}>
-							Cancel
-						</Button>
-						<Button loading={convertToFsrs.isPending} onClick={handleConvertToFsrs}>
-							Convert to FSRS
-						</Button>
-					</>
-				}
-			>
-				<p className="text-muted text-sm leading-relaxed">
-					This switches the roadmap to question-level FSRS scheduling and mastery. Existing
-					unlocked and mastered sections are preserved, but question memory starts fresh (no
-					historical review events are fabricated). Legacy mastery gates stop applying to this
-					roadmap.
-				</p>
-			</Modal>
 			<CapacitySettingsModal
 				open={capacityOpen}
 				onClose={() => setCapacityOpen(false)}

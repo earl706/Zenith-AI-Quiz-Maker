@@ -31,7 +31,6 @@ export default function CreateRoadmapFromQuizModal({
 	const navigate = useNavigate();
 	const fork = useForkRoadmapFromQuiz();
 	const [quizUuid, setQuizUuid] = useState('');
-	const [useFsrs, setUseFsrs] = useState(false);
 	const [deadline, setDeadline] = useState('');
 	const [title, setTitle] = useState('');
 	const [hoursPerWeek, setHoursPerWeek] = useState(DEFAULT_HOURS_PER_WEEK);
@@ -59,7 +58,6 @@ export default function CreateRoadmapFromQuizModal({
 
 	useEffect(() => {
 		if (!open) return;
-		setUseFsrs(false);
 		setDeadline('');
 		setTitle('');
 		setHoursPerWeek(DEFAULT_HOURS_PER_WEEK);
@@ -82,7 +80,6 @@ export default function CreateRoadmapFromQuizModal({
 				quiz_uuid: uuid,
 				deadline: deadline || null,
 				title: title || undefined,
-				...(useFsrs ? { scheduling_strategy: 'fsrs' } : {}),
 				...buildCapacityPayload({
 					hoursPerWeek,
 					hoursPerDay,
@@ -148,21 +145,6 @@ export default function CreateRoadmapFromQuizModal({
 					With a deadline, the last section lands on that date; earlier sections are spaced evenly
 					backward across study days.
 				</p>
-				<label className="text-fg flex cursor-pointer items-start gap-2 text-xs">
-					<input
-						type="checkbox"
-						className="mt-0.5 h-4 w-4 cursor-pointer accent-[var(--primary)]"
-						checked={useFsrs}
-						onChange={(e) => setUseFsrs(e.target.checked)}
-					/>
-					<span>
-						Use FSRS spaced repetition
-						<span className="text-muted block text-[11px]">
-							Question-level memory schedules due reviews and replaces attempt-based mastery.
-							Leave off for legacy mastery.
-						</span>
-					</span>
-				</label>
 				<RoadmapCapacityFields
 					hoursPerWeek={hoursPerWeek}
 					onHoursPerWeek={setHoursPerWeek}

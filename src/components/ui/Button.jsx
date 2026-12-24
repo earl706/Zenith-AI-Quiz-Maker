@@ -4,6 +4,7 @@ import { cn } from '../../lib/format';
 
 const VARIANTS = {
 	primary: 'bg-primary text-primary-fg hover:opacity-90 shadow-sm shadow-primary/20',
+	success: 'bg-success text-white dark:text-bg hover:opacity-90 shadow-sm shadow-success/20',
 	secondary: 'bg-surface-2 text-fg hover:bg-line border border-line',
 	ghost: 'text-muted hover:text-fg hover:bg-surface-2',
 	danger: 'bg-danger text-white hover:opacity-90',

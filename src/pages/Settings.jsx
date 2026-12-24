@@ -295,11 +295,11 @@ function FsrsStudyDefaultsCard() {
 		mutationFn: (value) => patch('/auth/me/', { fsrs_desired_retention: value }),
 		onSuccess: (data) => {
 			updateUser(data);
-			toast.success('FSRS desired retention saved.');
+			toast.success('Mastery retention saved.');
 		},
 		onError: (err) => {
 			const detail = err.response?.data?.fsrs_desired_retention?.[0];
-			toast.error(detail || 'Could not save FSRS retention.');
+			toast.error(detail || 'Could not save mastery retention.');
 		}
 	});
 
@@ -315,8 +315,8 @@ function FsrsStudyDefaultsCard() {
 	return (
 		<Card>
 			<CardHeader
-				title="FSRS spaced repetition"
-				subtitle="Default desired retention for new FSRS roadmaps"
+				title="Mastery retention"
+				subtitle="Default desired retention for new roadmaps"
 			/>
 			<CardBody className="space-y-4">
 				<Input
@@ -329,8 +329,8 @@ function FsrsStudyDefaultsCard() {
 					onChange={(e) => setRetention(e.target.value)}
 				/>
 				<p className="text-muted text-xs leading-relaxed">
-					Higher retention schedules reviews sooner. Each FSRS roadmap can override this value and
-					the mastery thresholds in its roadmap settings. Legacy roadmaps are unchanged.
+					Higher retention schedules reviews sooner. Each roadmap can override this value and
+					the mastery thresholds in its roadmap settings.
 				</p>
 				<Button
 					type="button"
@@ -411,7 +411,7 @@ function NotificationPrefsCard() {
 				{isDesktopApp() && (
 					<p className="text-muted text-xs leading-relaxed">
 						Optional <span className="text-fg">Sync Reminders</span> on a roadmap writes section due
-						dates into the macOS Reminders list “Zenith Quiz Maker”. Allow access under System
+						dates into the macOS Reminders list “Zenith”. Allow access under System
 						Settings → Privacy &amp; Security → Reminders if prompted.
 					</p>
 				)}

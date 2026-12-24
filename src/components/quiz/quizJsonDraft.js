@@ -20,7 +20,8 @@ import {
 	authoringSequenceFields,
 	authoringChessFields,
 	authoringCodeFields,
-	authoringDiagramFields
+	authoringDiagramFields,
+	questionsGroupedBySection
 } from './quizHelpers';
 
 export function persistableNumericId(value) {
@@ -280,9 +281,56 @@ export function serializeQuizJsonDraft(args) {
 	return stringifyQuizJson(draftToTemplatePayload(args));
 }
 
-export function downloadQuizJsonDraft(args) {
-	const payload = draftToTemplatePayload({ ...args, persistIds: false });
-	const filename = quizExportFilename(payload.title);
+/**
+ * Section-scoped JSON fragment: `{ section, questions }` with the same question
+ * row shape as the full draft, but no section_index (membership is implicit).
+ */
+export function draftToSectionPayload({
+	quizMeta,
+	questions,
+	sections,
+	sectionKey,
+	persistIds = false
+}) {
+	const sectionList = sections || [];
+	const sectionIndex = sectionList.findIndex((s) => s?.clientKey === sectionKey);
+	if (sectionIndex < 0) {
+		throw new Error('The selected section is missing from this quiz.');
+	}
+	const section = sectionList[sectionIndex];
+	const group = questionsGroupedBySection(questions || [], sectionList).find(
+		(g) => g.section?.clientKey === sectionKey
+	);
+	const scopedQuestions = group?.questions || [];
+	let exportedQuestions = [];
+	if (scopedQuestions.length > 0) {
+		const payload = draftToTemplatePayload({
+			quizMeta,
+			questions: scopedQuestions,
+			sections: sectionList,
+			persistIds
+		});
+		exportedQuestions = payload.questions.map((row) => {
+			const next = { ...row };
+			delete next.section_index;
+			return next;
+		});
+	}
+	const sectionRow = {
+		title: section.title || `Section ${sectionIndex + 1}`
+	};
+	if (persistIds) {
+		const id = persistableNumericId(section.id);
+		if (id != null) sectionRow.id = id;
+	}
+	return { section: sectionRow, questions: exportedQuestions };
+}
+
+export function serializeQuizSectionJsonDraft(args) {
+	return stringifyQuizJson(draftToSectionPayload(args));
+}
+
+function triggerJsonDownload(payload, filename) {
 	const blob = new Blob([stringifyQuizJson(payload)], { type: 'application/json;charset=utf-8' });
 	const url = URL.createObjectURL(blob);
 	try {
@@ -299,44 +347,21 @@ export function downloadQuizJsonDraft(args) {
 	return { filename, payload };
 }
 
-function validateParsedQuiz(data) {
+export function downloadQuizJsonDraft(args) {
+	const payload = draftToTemplatePayload({ ...args, persistIds: false });
+	return triggerJsonDownload(payload, quizExportFilename(payload.title));
+}
+
+export function downloadQuizSectionJsonDraft(args) {
+	const payload = draftToSectionPayload({ ...args, persistIds: false });
+	const quizTitle = args.quizMeta?.title || 'Quiz';
+	const sectionTitle = payload.section?.title || 'Section';
+	return triggerJsonDownload(payload, quizExportFilename(`${quizTitle} - ${sectionTitle}`));
+}
+
+function validateQuestionRows(questions, { sectionCount = 0 } = {}) {
 	const diagnostics = [];
-	if (!data || typeof data !== 'object' || Array.isArray(data)) {
-		diagnostics.push({
-			severity: 'error',
-			fatal: true,
-			path: '',
-			message: 'JSON must be an object with a questions array.'
-		});
-		return { diagnostics };
-	}
-	const questions = data.questions;
-	if (!Array.isArray(questions) || questions.length === 0) {
-		diagnostics.push({
-			severity: 'error',
-			fatal: true,
-			path: 'questions',
-			message: 'questions must be a non-empty array.'
-		});
-		return { diagnostics };
-	}
-	const sections = Array.isArray(data.sections) ? data.sections : [];
 	const seenQuestionIds = new Map();
-	const seenSectionIds = new Map();
-	sections.forEach((sec, i) => {
-		const id = persistableNumericId(sec?.id);
-		if (id == null) return;
-		if (seenSectionIds.has(id)) {
-			diagnostics.push({
-				severity: 'error',
-				fatal: true,
-				path: `sections[${i}].id`,
-				message: `Duplicate section id ${id}.`
-			});
-		} else {
-			seenSectionIds.set(id, i);
-		}
-	});
 	questions.forEach((q, i) => {
 		const path = `questions[${i}]`;
 		if (!q || typeof q !== 'object') {
@@ -404,17 +429,58 @@ function validateParsedQuiz(data) {
 					: null;
 		if (
 			sectionIndex != null &&
-			sections.length > 0 &&
-			(sectionIndex < 0 || sectionIndex >= sections.length)
+			sectionCount > 0 &&
+			(sectionIndex < 0 || sectionIndex >= sectionCount)
 		) {
 			diagnostics.push({
 				severity: 'error',
 				fatal: true,
 				path: `${path}.section_index`,
-				message: `section_index ${sectionIndex} is out of range (0–${sections.length - 1}).`
+				message: `section_index ${sectionIndex} is out of range (0–${sectionCount - 1}).`
 			});
 		}
 	});
+	return diagnostics;
+}
+
+function validateParsedQuiz(data) {
+	const diagnostics = [];
+	if (!data || typeof data !== 'object' || Array.isArray(data)) {
+		diagnostics.push({
+			severity: 'error',
+			fatal: true,
+			path: '',
+			message: 'JSON must be an object with a questions array.'
+		});
+		return { diagnostics };
+	}
+	const questions = data.questions;
+	if (!Array.isArray(questions) || questions.length === 0) {
+		diagnostics.push({
+			severity: 'error',
+			fatal: true,
+			path: 'questions',
+			message: 'questions must be a non-empty array.'
+		});
+		return { diagnostics };
+	}
+	const sections = Array.isArray(data.sections) ? data.sections : [];
+	const seenSectionIds = new Map();
+	sections.forEach((sec, i) => {
+		const id = persistableNumericId(sec?.id);
+		if (id == null) return;
+		if (seenSectionIds.has(id)) {
+			diagnostics.push({
+				severity: 'error',
+				fatal: true,
+				path: `sections[${i}].id`,
+				message: `Duplicate section id ${id}.`
+			});
+		} else {
+			seenSectionIds.set(id, i);
+		}
+	});
+	diagnostics.push(...validateQuestionRows(questions, { sectionCount: sections.length }));
 	return { diagnostics };
 }
 
@@ -422,6 +488,56 @@ export function parseQuizJsonText(text) {
 	const parsed = parseJsonWithLocation(text);
 	if (!parsed.ok) return parsed;
 	const { diagnostics } = validateParsedQuiz(parsed.data);
+	const fatal = diagnostics.some((d) => d.fatal);
+	return {
+		ok: !fatal,
+		data: parsed.data,
+		diagnostics
+	};
+}
+
+function validateParsedSectionQuiz(data) {
+	const diagnostics = [];
+	if (!data || typeof data !== 'object' || Array.isArray(data)) {
+		diagnostics.push({
+			severity: 'error',
+			fatal: true,
+			path: '',
+			message: 'JSON must be an object with a section and a questions array.'
+		});
+		return { diagnostics };
+	}
+	if (!data.section || typeof data.section !== 'object' || Array.isArray(data.section)) {
+		diagnostics.push({
+			severity: 'error',
+			fatal: true,
+			path: 'section',
+			message: 'section must be an object with a title.'
+		});
+	} else if (!String(data.section.title || '').trim()) {
+		diagnostics.push({
+			severity: 'warning',
+			path: 'section.title',
+			message: 'Section title is empty.'
+		});
+	}
+	if (!Array.isArray(data.questions)) {
+		diagnostics.push({
+			severity: 'error',
+			fatal: true,
+			path: 'questions',
+			message: 'questions must be an array.'
+		});
+	} else {
+		diagnostics.push(...validateQuestionRows(data.questions));
+	}
+	return { diagnostics };
+}
+
+export function parseQuizSectionJsonText(text) {
+	const parsed = parseJsonWithLocation(text);
+	if (!parsed.ok) return parsed;
+	const { diagnostics } = validateParsedSectionQuiz(parsed.data);
 	const fatal = diagnostics.some((d) => d.fatal);
 	return {
 		ok: !fatal,
@@ -584,6 +700,120 @@ export function mergeParsedIntoDraft({
 	}
 
 	return { questions, sections, diagnostics, templateStyle };
+}
+
+function looksTemplateStyleQuestions(questions) {
+	return (questions || []).some(
+		(q) =>
+			q?.question_type != null ||
+			typeof q?.correct_answer_index === 'number' ||
+			(Array.isArray(q?.choices) &&
+				q.choices.some((c) => c && typeof c === 'object' && ('text' in c || 'image_url' in c)))
+	);
+}
+
+/**
+ * Apply a section-scoped `{ section, questions }` fragment. Only the target
+ * section title and its question list change; other sections keep their
+ * existing question objects untouched.
+ */
+export function mergeParsedSectionIntoDraft({
+	data,
+	sectionKey,
+	prevQuestions = [],
+	prevSections = [],
+	persistIds = false,
+	allowedQuestionIds = new Set(),
+	graveyardQuestions
+}) {
+	const diagnostics = [];
+	const sections = prevSections || [];
+	const targetIndex = sections.findIndex((s) => s?.clientKey === sectionKey);
+	if (targetIndex < 0) {
+		diagnostics.push({
+			severity: 'error',
+			fatal: true,
+			path: '',
+			message: 'The selected section is no longer available.'
+		});
+		return { questions: prevQuestions, sections: prevSections, diagnostics };
+	}
+	const targetSection = sections[targetIndex];
+	const groups = questionsGroupedBySection(prevQuestions, sections);
+	const targetPrevQuestions =
+		groups.find((g) => g.section?.clientKey === sectionKey)?.questions || [];
+	const prevById = new Map();
+	for (const q of targetPrevQuestions) {
+		const id = persistableNumericId(q.id);
+		if (id != null) prevById.set(id, q);
+	}
+
+	const rawQuestions = Array.isArray(data?.questions) ? data.questions : [];
+	const templateStyle = looksTemplateStyleQuestions(rawQuestions);
+	const jsonHasQuestionIds = rawQuestions.some((q) => persistableNumericId(q?.id) != null);
+
+	if (persistIds && rawQuestions.length > 0 && targetPrevQuestions.length > 0 && !jsonHasQuestionIds) {
+		diagnostics.push({
+			severity: 'warning',
+			path: 'questions',
+			message:
+				'No question ids in section JSON. Existing questions are matched by order so Save can update them. Reorder or insert without ids may attach the wrong question.'
+		});
+	}
+
+	const usedPrev = new Set();
+	const mergedQuestions = rawQuestions.map((raw, i) => {
+		const mapped = mapJsonQuestionToAuthoring(raw, i, { templateStyle, sections });
+		let prev = null;
+		const jsonId = mapped._jsonId;
+		if (persistIds && jsonId != null) {
+			if (allowedQuestionIds.has(jsonId)) {
+				prev = prevById.get(jsonId) || graveyardQuestions?.get(jsonId) || null;
+				if (!prev) {
+					diagnostics.push({
+						severity: 'warning',
+						path: `questions[${i}].id`,
+						message: `Question id ${jsonId} is not in this section and will be created as new.`
+					});
+				}
+			} else {
+				diagnostics.push({
+					severity: 'warning',
+					path: `questions[${i}].id`,
+					message: `Question id ${jsonId} is not on this quiz and will be created as new.`
+				});
+			}
+			graveyardQuestions?.delete(jsonId);
+		} else if (!jsonHasQuestionIds && targetPrevQuestions[i]) {
+			prev = targetPrevQuestions[i];
+		}
+		if (prev) usedPrev.add(prev);
+		const merged = mergeSidecar(mapped, prev);
+		delete merged._jsonId;
+		delete merged._jsonIndex;
+		merged.sectionKey = sectionKey;
+		return merged;
+	});
+
+	if (persistIds) {
+		for (const q of targetPrevQuestions) {
+			const id = persistableNumericId(q.id);
+			if (id != null && !usedPrev.has(q)) {
+				graveyardQuestions?.set(id, q);
+			}
+		}
+	}
+
+	const nextSections = sections.map((s, i) => {
+		if (i !== targetIndex) return s;
+		const title =
+			String(data?.section?.title || '').trim() || targetSection.title || `Section ${i + 1}`;
+		return { ...targetSection, title };
+	});
+	const nextQuestions = groups.flatMap((g) =>
+		g.section?.clientKey === sectionKey ? mergedQuestions : g.questions
+	);
+	return { questions: nextQuestions, sections: nextSections, diagnostics };
 }
 
 export function formatDiagnostic(d) {

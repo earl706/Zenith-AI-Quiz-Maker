@@ -156,7 +156,11 @@ export function StudyTimerButton() {
 							<button
 								type="button"
 								onClick={toggleFreeMode}
-								className="text-fg hover:bg-surface-2 cursor-pointer rounded-md px-2 py-0.5 text-sm font-medium transition-colors"
+								className={`cursor-pointer rounded-md px-2 py-0.5 text-sm font-medium transition-colors ${
+									freeMode === 'rest'
+										? 'bg-success/15 text-success hover:bg-success/25'
+										: 'bg-primary/15 text-primary hover:bg-primary/25'
+								}`}
 								aria-label={`Switch to ${freeMode === 'rest' ? 'Focus' : 'Rest'} mode`}
 								title="Toggle Focus / Rest"
 							>
@@ -202,7 +206,12 @@ export function StudyTimerButton() {
 								</Button>
 							</div>
 						) : (
-							<Button onClick={start} disabled={!canStart} aria-label={startLabel}>
+							<Button
+								variant={isFreeRest || onBreak ? 'success' : 'primary'}
+								onClick={start}
+								disabled={!canStart}
+								aria-label={startLabel}
+							>
 								{isFreeRest || onBreak ? <Coffee size={18} /> : <Play size={18} />}
 								{startLabel}
 							</Button>

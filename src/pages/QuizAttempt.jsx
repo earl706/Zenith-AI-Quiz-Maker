@@ -1216,7 +1216,7 @@ export default function QuizAttempt() {
 						<Badge tone="primary">{modeLabel}</Badge>
 						{scope.practice && <Badge tone="accent">Practice</Badge>}
 						{scope.studyMode && <Badge tone="accent">Study</Badge>}
-						{scope.reviewMode && <Badge tone="accent">FSRS</Badge>}
+						{scope.reviewMode && <Badge tone="accent">Mastery review</Badge>}
 						{scope.asMultipleChoice && <Badge tone="accent">Multiple choice</Badge>}
 						{scope.reverse && <Badge tone="accent">Reversed</Badge>}
 						{(quizData.sections?.length > 0 ||

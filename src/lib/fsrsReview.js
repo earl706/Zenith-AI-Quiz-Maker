@@ -5,8 +5,8 @@ import { buildAttemptQuery } from '../components/quiz/quizHelpers';
  * attempt flow with the reviewed subset of due questions marked as review.
  *
  * Gate settings (flashcard / shuffle / timer) are passed through so the
- * attempt applies them before starting (Option B hybrid: FSRS reviews for
- * mastered questions honor configured gates).
+ * attempt applies them before starting (reviews only cover mastered sections
+ * and individually mastered questions).
  */
 export function buildDueReviewAttemptPath(item, gateSettings = {}) {
 	if (!item?.quiz_uuid || !Array.isArray(item.question_ids) || !item.question_ids.length) {

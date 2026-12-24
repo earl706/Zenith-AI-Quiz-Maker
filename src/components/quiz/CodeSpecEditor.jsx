@@ -22,7 +22,7 @@ export default function CodeSpecEditor({ value, onChange }) {
 					))}
 				</select>
 			</label>
-			<label className="flex flex-col gap-1 text-sm">
+			<div className="flex flex-col gap-1 text-sm">
 				<span className="text-muted">Expected solution</span>
 				<CodeQuizEditor
 					value={spec.solution}
@@ -31,12 +31,7 @@ export default function CodeSpecEditor({ value, onChange }) {
 					placeholder="Paste or type the expected code…"
 					minHeight="12rem"
 				/>
-			</label>
-			<p className="text-muted text-xs">
-				Grading strips blank lines, comments, and docstrings, then compares remaining lines after
-				shared spacing normalization (so <code>a+b</code> matches <code>a + b</code>). Use Format in
-				the editor to apply the same style. No compile or run.
-			</p>
+			</div>
 		</div>
 	);
 }

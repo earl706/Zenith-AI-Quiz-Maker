@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import CodeMirror, { EditorView } from '@uiw/react-codemirror';
 import { json } from '@codemirror/lang-json';
 import { Braces, Check, Copy, Download, WrapText } from 'lucide-react';
@@ -31,7 +31,7 @@ function editorThemeExtension() {
 			'.cm-activeLineGutter': {
 				backgroundColor: 'color-mix(in oklab, var(--primary) 8%, transparent)'
 			},
-			'.cm-selectionBackground, &.cm-focused .cm-selectionBackground': {
+			'.cm-selectionBackground, &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground': {
 				backgroundColor: 'color-mix(in oklab, var(--primary) 28%, transparent) !important'
 			},
 			'.cm-cursor': { borderLeftColor: 'var(--primary)' },
@@ -46,6 +46,7 @@ export default function QuizJsonEditor({
 	diagnostics = [],
 	disabled = false,
 	persistIds = false,
+	scopeTitle = null,
 	onChange,
 	onFocus,
 	onBlur,
@@ -54,6 +55,13 @@ export default function QuizJsonEditor({
 	onDownload
 }) {
 	const theme = useThemeStore((s) => s.theme);
+	const onChangeRef = useRef(onChange);
+	useEffect(() => {
+		onChangeRef.current = onChange;
+	}, [onChange]);
+	const handleEditorChange = useCallback((value) => {
+		onChangeRef.current?.(value);
+	}, []);
 	const extensions = useMemo(
 		() => [json(), editorThemeExtension(), EditorView.lineWrapping],
 		[theme]
@@ -86,9 +94,24 @@ export default function QuizJsonEditor({
 					<Braces size={14} /> JSON
 				</p>
 				<p className="text-muted text-xs">
-					Questions and sections sync with the form. Title and settings stay in the form. Images are
-					URLs only.
-					{persistIds ? ' Question and section ids are kept so Save updates in place.' : ''}
+					{scopeTitle ? (
+						<>
+							Section JSON for <span className="text-fg font-medium">{scopeTitle}</span> only.
+							Edits sync with this section and leave other sections untouched. Images are URLs
+							only.
+							{persistIds
+								? ' Question and section ids are kept so Save updates in place.'
+								: ''}
+						</>
+					) : (
+						<>
+							Questions and sections sync with the form. Title and settings stay in the form. Images
+							are URLs only.
+							{persistIds
+								? ' Question and section ids are kept so Save updates in place.'
+								: ''}
+						</>
+					)}
 				</p>
 				<div className="ml-auto flex flex-wrap items-center gap-1.5">
 					<Button
@@ -109,7 +132,7 @@ export default function QuizJsonEditor({
 						variant="ghost"
 						size="sm"
 						onClick={handleDownload}
-						title="Download without ids (export shape)"
+						title={scopeTitle ? 'Download section JSON without ids' : 'Download without ids (export shape)'}
 					>
 						<Download size={14} /> Download
 					</Button>
@@ -136,7 +159,7 @@ export default function QuizJsonEditor({
 						autocompletion: false
 					}}
 					extensions={extensions}
-					onChange={(value) => onChange?.(value)}
+					onChange={handleEditorChange}
 				/>
 				{disabled && (
 					<div className="bg-surface/40 absolute inset-0 flex items-center justify-center">

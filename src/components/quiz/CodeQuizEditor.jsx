@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import CodeMirror, { EditorView } from '@uiw/react-codemirror';
 import { cpp } from '@codemirror/lang-cpp';
 import { go } from '@codemirror/lang-go';
@@ -25,7 +25,6 @@ function editorThemeExtension(isDark) {
 				backgroundColor: 'var(--surface)'
 			},
 			'.cm-content': {
-				backgroundColor: 'var(--surface)',
 				caretColor: 'var(--primary)',
 				color: 'var(--fg)',
 				fontFamily:
@@ -42,7 +41,7 @@ function editorThemeExtension(isDark) {
 			'.cm-activeLineGutter': {
 				backgroundColor: 'color-mix(in oklab, var(--primary) 8%, transparent)'
 			},
-			'.cm-selectionBackground, &.cm-focused .cm-selectionBackground': {
+			'.cm-selectionBackground, &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground': {
 				backgroundColor: 'color-mix(in oklab, var(--primary) 28%, transparent) !important'
 			},
 			'.cm-cursor': { borderLeftColor: 'var(--primary)' },
@@ -100,6 +99,13 @@ export default function CodeQuizEditor({
 }) {
 	const theme = useThemeStore((s) => s.theme);
 	const isDark = theme === 'dark';
+	const onChangeRef = useRef(onChange);
+	useEffect(() => {
+		onChangeRef.current = onChange;
+	}, [onChange]);
+	const handleEditorChange = useCallback((next) => {
+		onChangeRef.current?.(next);
+	}, []);
 	const extensions = useMemo(() => {
 		const lang = languageExtension(language);
 		const list = [editorThemeExtension(isDark), EditorView.lineWrapping];
@@ -144,7 +150,7 @@ export default function CodeQuizEditor({
 					completionKeymap: !disableAutocompletion
 				}}
 				placeholder={placeholder}
-				onChange={(next) => onChange?.(next)}
+				onChange={handleEditorChange}
 			/>
 		</div>
 	);

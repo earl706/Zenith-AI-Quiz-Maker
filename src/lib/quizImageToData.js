@@ -144,7 +144,7 @@ export function buildQuizImageScanPrompt(typeMix = 'balanced', questionBudget = 
 	const budgetKey = BUDGET_INSTRUCTIONS[questionBudget] ? questionBudget : 'default';
 	const mixRule = MIX_INSTRUCTIONS[mixKey];
 	const budgetRule = BUDGET_INSTRUCTIONS[budgetKey];
-	return `Convert this image into a structured quiz draft for Zenith Quiz Maker.
+	return `Convert this image into a structured quiz draft for Zenith.
 
 Read worksheets, slides, whiteboards, textbook pages, posters, or handwritten notes.
 Extract or invent clear study questions grounded in what the image shows.

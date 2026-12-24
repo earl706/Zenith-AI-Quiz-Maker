@@ -105,30 +105,25 @@ export default function RoadmapNodeCard({
 }) {
 	const [attemptBusy, setAttemptBusy] = useState(false);
 	const iconSize = compact ? 13 : 14;
-	const dueAndMastered = (
-		<>
-			{node.due_date ? ` · ${formatDate(node.due_date, 'MMM d')}` : ''}
-			{node.status === 'mastered' && node.mastered_at
-				? ` · Mastered ${formatDate(node.mastered_at, 'dd/MM/yy')}`
-				: ''}
-		</>
-	);
+	const dueSuffix = node.due_date ? ` · ${formatDate(node.due_date, 'MMM d')}` : '';
 	const fsrs = node.fsrs_mastery;
-	const meta = fsrs ? (
-		<>
-			{node.roadmap_title ? `${node.roadmap_title} · ` : ''}
-			FSRS {fsrs.qualifying_questions}/{fsrs.total_questions} retained ·{' '}
-			{fsrs.coverage_percent}% coverage
-			{dueAndMastered}
-		</>
-	) : (
-		<>
-			{node.roadmap_title ? `${node.roadmap_title} · ` : ''}
-			{node.qualifying_attempts}/{node.mastery_attempts_required} at ≥
-			{node.mastery_accuracy_threshold}%
-			{dueAndMastered}
-		</>
-	);
+	const mastered = node.status === 'mastered';
+	const meta =
+		mastered && fsrs ? (
+			<>
+				{node.roadmap_title ? `${node.roadmap_title} · ` : ''}
+				FSRS {fsrs.qualifying_questions}/{fsrs.total_questions} retained ·{' '}
+				{fsrs.coverage_percent}% coverage
+				{dueSuffix}
+			</>
+		) : (
+			<>
+				{node.roadmap_title ? `${node.roadmap_title} · ` : ''}
+				{node.qualifying_attempts}/{node.mastery_attempts_required} at ≥
+				{node.mastery_accuracy_threshold}%
+				{dueSuffix}
+			</>
+		);
 	const icon =
 		node.status === 'locked' ? (
 			<Lock size={compact ? 12 : 16} className="text-muted shrink-0" />

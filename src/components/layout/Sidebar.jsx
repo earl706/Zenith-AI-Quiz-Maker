@@ -112,7 +112,7 @@ function SidebarContent({ collapsed = false, showCollapseToggle = false }) {
 				<div className={cn('flex items-center pt-1', collapsed ? 'justify-center' : 'gap-2 px-2')}>
 					<AppMark size={36} />
 					{!collapsed && (
-						<span className="text-fg text-lg font-bold tracking-tight">Zenith Quiz Maker</span>
+						<span className="text-fg text-lg font-bold tracking-tight">Zenith</span>
 					)}
 				</div>
 				{showCollapseToggle && <CollapseToggle collapsed={collapsed} />}
@@ -139,7 +139,7 @@ function SidebarContent({ collapsed = false, showCollapseToggle = false }) {
 			</nav>
 
 			{!collapsed && (
-				<p className="text-muted mt-auto px-3 text-[11px] leading-tight">Zenith Quiz Maker</p>
+				<p className="text-muted mt-auto px-3 text-[11px] leading-tight">Zenith</p>
 			)}
 		</div>
 	);

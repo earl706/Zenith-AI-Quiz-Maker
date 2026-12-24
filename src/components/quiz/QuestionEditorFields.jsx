@@ -190,8 +190,7 @@ export function QuestionEditorAnswerFields({
 					</p>
 				) : question.codeQuiz ? (
 					<p className="text-muted text-xs">
-						Author the expected solution in the editor above. Attempts use the same editor;
-						grading is text-to-text after stripping comments and blanks.
+
 					</p>
 				) : question.diagramQuiz ? (
 					<p className="text-muted text-xs">

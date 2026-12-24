@@ -266,7 +266,7 @@ export default function DashboardPage() {
 		() => paginateClient(dueReviewItems, dueReviewsPage, DUE_REVIEWS_PAGE_SIZE),
 		[dueReviewItems, dueReviewsPage]
 	);
-	const hasFsrsRoadmaps = (dueReviewsData?.eligible_roadmap_count || 0) > 0;
+	const hasReviewRoadmaps = (dueReviewsData?.eligible_roadmap_count || 0) > 0;
 
 	const roadmapList = useMemo(() => {
 		if (Array.isArray(dashboardRoadmaps?.results)) return dashboardRoadmaps.results;
@@ -331,14 +331,14 @@ export default function DashboardPage() {
 					</CardBody>
 				</Card>
 
-				{(dueReviewsLoading || hasFsrsRoadmaps || dueReviewItems.length > 0) && (
+				{(dueReviewsLoading || hasReviewRoadmaps || dueReviewItems.length > 0) && (
 					<Card>
 						<CardHeader
 							title="Due reviews"
-							subtitle="FSRS question reviews, prioritized before new questions"
+							subtitle="Mastery question reviews, prioritized before new questions"
 							action={
 								<Button variant="ghost" size="sm" onClick={() => navigate('/roadmap')}>
-									Open FSRS roadmaps
+									Open roadmaps
 								</Button>
 							}
 						/>
@@ -346,7 +346,7 @@ export default function DashboardPage() {
 							{dueReviewsLoading ? (
 								<p className="text-muted text-sm">Loading…</p>
 							) : dueReviewItems.length === 0 ? (
-								<p className="text-muted text-xs">No FSRS reviews due right now.</p>
+								<p className="text-muted text-xs">No reviews due right now.</p>
 							) : (
 								<>
 									<div className="grid grid-cols-1 gap-2 md:grid-cols-2">

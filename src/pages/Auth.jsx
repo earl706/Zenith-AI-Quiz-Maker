@@ -29,12 +29,12 @@ export function AuthShell({ children }) {
 						<div className="flex h-10 w-10 items-center justify-center rounded-sm bg-white/20">
 							<BookOpen size={22} />
 						</div>
-						<span className="text-2xl font-bold">Zenith Quiz Maker</span>
+						<span className="text-2xl font-bold">Zenith</span>
 					</div>
 					<h1 className="text-4xl leading-tight font-bold">
 						Create, share, and master quizzes with AI-powered generation.
 					</h1>
-					<p className="text-primary-fg/70 text-sm">Zenith Quiz Maker</p>
+					<p className="text-primary-fg/70 text-sm">Zenith</p>
 				</div>
 			</div>
 			<div className="flex w-full items-center justify-center p-6 lg:w-1/2">
