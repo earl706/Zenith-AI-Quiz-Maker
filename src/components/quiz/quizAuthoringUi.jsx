@@ -275,63 +275,65 @@ function ImageUrlButton({ value = '', onSave, onClear, title = 'Image URL', clas
 			>
 				<Link2 size={14} />
 			</button>
-			<Modal
-				open={open}
-				onClose={() => setOpen(false)}
-				title={title}
-				size="md"
-				footer={
-					<>
-						{(value || trimmed) && (
+			{open && (
+				<Modal
+					open={open}
+					onClose={() => setOpen(false)}
+					title={title}
+					size="md"
+					footer={
+						<>
+							{(value || trimmed) && (
+								<Button
+									variant="ghost"
+									onClick={() => {
+										setDraft('');
+										onClear?.();
+									}}
+								>
+									Clear
+								</Button>
+							)}
 							<Button
-								variant="ghost"
 								onClick={() => {
-									setDraft('');
-									onClear?.();
+									onSave?.(trimmed);
+									setOpen(false);
 								}}
+								disabled={!trimmed}
 							>
-								Clear
+								Save
 							</Button>
-						)}
-						<Button
-							onClick={() => {
-								onSave?.(trimmed);
-								setOpen(false);
+						</>
+					}
+				>
+					<div className="space-y-3">
+						<Input
+							label="Image URL"
+							type="url"
+							value={draft}
+							onChange={(e) => {
+								setDraft(e.target.value);
+								setPreviewError(false);
 							}}
-							disabled={!trimmed}
-						>
-							Save
-						</Button>
-					</>
-				}
-			>
-				<div className="space-y-3">
-					<Input
-						label="Image URL"
-						type="url"
-						value={draft}
-						onChange={(e) => {
-							setDraft(e.target.value);
-							setPreviewError(false);
-						}}
-						placeholder="https://example.com/image.png"
-						autoFocus
-					/>
-					{preview && !previewError && (
-						<div className="border-line bg-surface-2 flex min-h-24 items-center justify-center rounded-md border p-2">
-							<img
-								src={preview}
-								alt="URL preview"
-								className="max-h-40 rounded object-contain"
-								onError={() => setPreviewError(true)}
-							/>
-						</div>
-					)}
-					{preview && previewError && (
-						<p className="text-muted text-xs">Could not load an image from that URL.</p>
-					)}
-				</div>
-			</Modal>
+							placeholder="https://example.com/image.png"
+							autoFocus
+						/>
+						{preview && !previewError && (
+							<div className="border-line bg-surface-2 flex min-h-24 items-center justify-center rounded-md border p-2">
+								<img
+									src={preview}
+									alt="URL preview"
+									className="max-h-40 rounded object-contain"
+									onError={() => setPreviewError(true)}
+								/>
+							</div>
+						)}
+						{preview && previewError && (
+							<p className="text-muted text-xs">Could not load an image from that URL.</p>
+						)}
+					</div>
+				</Modal>
+			)}
 		</>
 	);
 }

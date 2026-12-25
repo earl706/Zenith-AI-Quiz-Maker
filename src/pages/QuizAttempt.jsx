@@ -15,7 +15,7 @@ import {
 import { toast } from '../stores/toastStore';
 import { useUIStore } from '../stores/uiStore';
 import { PageHeader } from '../components/layout/PageHeader';
-import { Badge, Button, LoadingScreen, Modal } from '../components/ui';
+import { Badge, Button, LoadingScreen, Modal, MoveToTopButton } from '../components/ui';
 import { focusCodeEditorIn } from '../components/quiz/CodeQuizEditor';
 import QuestionCard from '../components/quiz/QuestionCard';
 import FlashcardAttempt from '../components/quiz/FlashcardAttempt';
@@ -1227,7 +1227,44 @@ export default function QuizAttempt() {
 				}
 			/>
 
-			<div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+			<div className="flex flex-col gap-6">
+				<AttemptStatusPanel
+					answeredCount={answeredCount}
+					totalQuestions={questions.length}
+					showResults={quizResults}
+					onSubmit={submitAnswers}
+					submitting={submitting}
+					onPause={quizResults ? undefined : handlePause}
+					onRetake={scope.practice ? undefined : handleRetake}
+					onRetakeSame={scope.practice ? undefined : handleRetakeSame}
+					onBackToList={
+						scope.practice
+							? undefined
+							: () => {
+									abandonAttemptDraft();
+									navigate('/quizzes');
+								}
+					}
+					onExit={
+						scope.practice
+							? handleDonePractice
+							: () => {
+									abandonAttemptDraft();
+									navigate(`/quizzes/${id}`);
+								}
+					}
+					exitLabel={scope.practice ? 'Back to review' : 'Exit quiz'}
+					exitDiscardsDraft
+					practiceMode={!!scope.practice}
+					onPracticeAgain={scope.practice ? handlePracticeAgain : undefined}
+					onDonePractice={scope.practice ? handleDonePractice : undefined}
+					focusMode={attemptFocusMode}
+					onToggleFocusMode={() => setAttemptFocusMode(!attemptFocusMode)}
+					quizImage={quizData.quiz_image || quizData.quiz_image_url || null}
+					submitButtonRef={submitButtonRef}
+					shortcutsEnabled={!paused && !resumePromptOpen}
+				/>
+
 				<div className="min-w-0 flex-1">
 					{quizResults ? (
 						<>
@@ -1250,7 +1287,7 @@ export default function QuizAttempt() {
 								onPracticeSubset={!scope.practice ? handlePracticeSubset : undefined}
 							/>
 							{!scope.practice && (
-								<div ref={retakeSettingsRef} className="mt-6 scroll-mt-6">
+								<div ref={retakeSettingsRef} className="mt-6 scroll-mt-44">
 									<PersistedQuizSettingsPanel
 										quiz={settingsQuiz}
 										hint={retakeHint}
@@ -1323,44 +1360,8 @@ export default function QuizAttempt() {
 						</div>
 					)}
 				</div>
-
-				<AttemptStatusPanel
-					answeredCount={answeredCount}
-					totalQuestions={questions.length}
-					showResults={quizResults}
-					onSubmit={submitAnswers}
-					submitting={submitting}
-					onPause={quizResults ? undefined : handlePause}
-					onRetake={scope.practice ? undefined : handleRetake}
-					onRetakeSame={scope.practice ? undefined : handleRetakeSame}
-					onBackToList={
-						scope.practice
-							? undefined
-							: () => {
-									abandonAttemptDraft();
-									navigate('/quizzes');
-								}
-					}
-					onExit={
-						scope.practice
-							? handleDonePractice
-							: () => {
-									abandonAttemptDraft();
-									navigate(`/quizzes/${id}`);
-								}
-					}
-					exitLabel={scope.practice ? 'Back to review' : 'Exit quiz'}
-					exitDiscardsDraft
-					practiceMode={!!scope.practice}
-					onPracticeAgain={scope.practice ? handlePracticeAgain : undefined}
-					onDonePractice={scope.practice ? handleDonePractice : undefined}
-					focusMode={attemptFocusMode}
-					onToggleFocusMode={() => setAttemptFocusMode(!attemptFocusMode)}
-					quizImage={quizData.quiz_image || quizData.quiz_image_url || null}
-					submitButtonRef={submitButtonRef}
-					shortcutsEnabled={!paused && !resumePromptOpen}
-				/>
 			</div>
+			{(quizResults || !quizData.flashcard_quiz) && <MoveToTopButton />}
 		</div>
 	);
 }

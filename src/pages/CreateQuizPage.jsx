@@ -49,6 +49,7 @@ import {
 	IconChoice,
 	Input,
 	Modal,
+	MoveToTopButton,
 	Select,
 	Textarea
 } from '../components/ui';
@@ -76,7 +77,7 @@ import {
 	resolveAuthoringSectionIndex,
 	stampAuthoringSectionKeys,
 	transferQuestionToAdjacentSection,
-	questionAuthoringMoveState,
+	buildQuestionAuthoringMoveStates,
 	moveQuestionWithinSection,
 	moveQuestionToSectionEdge,
 	scrollAuthoringQuestionIntoView,
@@ -95,12 +96,22 @@ import {
 	duplicateAuthoringQuestion
 } from '../components/quiz/quizHelpers';
 import {
+	QUESTION_LAYOUT_SCROLL,
 	QUESTION_LAYOUT_SECTION,
+	clearStoredSectionIndex,
+	quizActiveSectionStorageKey,
 	useQuestionDisplayLayout,
 	useSectionPageIndex
 } from '../components/quiz/useQuestionDisplayLayout';
+import {
+	AUTHORING_QUESTIONS_PER_PAGE,
+	findAuthoringQuestionPage,
+	sliceAuthoringGroups
+} from '../components/quiz/quizAuthoringPaging';
 import QuestionDisplayLayoutToggle from '../components/quiz/QuestionDisplayLayoutToggle';
 import SectionQuestionNavigator from '../components/quiz/SectionQuestionNavigator';
+import AuthoringBusyOverlay from '../components/quiz/AuthoringBusyOverlay';
+import { useAuthoringBusy, waitForNextPaint } from '../components/quiz/useAuthoringBusy';
 import {
 	QUIZ_TAG_COLORS,
 	ToggleChip,
@@ -154,6 +165,15 @@ const IMAGE_MIX_SHORT_LABELS = {
 	with_sequence: '+Seq',
 	mostly_sequence: 'Seq'
 };
+
+function readFileText(file) {
+	return new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = (e) => resolve(String(e.target?.result || ''));
+		reader.onerror = () => reject(reader.error || new Error('Could not read file.'));
+		reader.readAsText(file);
+	});
+}
 
 /** Mirror backend auto heuristic for timeout/preview (chars ≈ words*5). */
 function estimateAutoQuestionCount(topic, referenceMarkdown) {
@@ -247,6 +267,7 @@ export default function CreateQuizPage() {
 	}, [sections]);
 	const { isAnswerVisible, pin, cardProps } = usePinnedQuestions();
 	const [importError, setImportError] = useState('');
+	const [importing, setImporting] = useState(false);
 	const fileInputRef = useRef(null);
 	const referenceInputRef = useRef(null);
 	const [referenceMarkdown, setReferenceMarkdown] = useState('');
@@ -293,9 +314,20 @@ export default function CreateQuizPage() {
 	const authoringQuestions = reviewing ? aiProposal.displayQuestions || [] : questions;
 	const authoringSections = reviewing ? aiProposal.displaySections || [] : sections;
 	const [questionLayout, setQuestionLayout] = useQuestionDisplayLayout();
+	const [viewBusyLabel, runViewBusy] = useAuthoringBusy();
+	const [loadedQuestionPages, setLoadedQuestionPages] = useState(1);
+	const pendingRevealQuestionIdRef = useRef(null);
 	const sectionGroups = useMemo(
 		() => questionsGroupedBySection(authoringQuestions, authoringSections),
 		[authoringQuestions, authoringSections]
+	);
+	const moveStateByQuestionId = useMemo(
+		() => buildQuestionAuthoringMoveStates(authoringQuestions, authoringSections),
+		[authoringQuestions, authoringSections]
+	);
+	const questionIndexById = useMemo(
+		() => new Map(authoringQuestions.map((question, index) => [question.id, index])),
+		[authoringQuestions]
 	);
 	const sectionLayoutAvailable = canUseSectionQuestionLayout(authoringSections);
 	const effectiveQuestionLayout =
@@ -339,14 +371,75 @@ export default function CreateQuizPage() {
 		quizMeta: quizJsonMeta,
 		persistIds: false,
 		disabled: reviewing,
-		sectionKey: jsonSectionKey
+		sectionKey: jsonSectionKey,
+		active: jsonView
 	});
-	const visibleSectionGroups =
-		effectiveQuestionLayout === QUESTION_LAYOUT_SECTION
-			? sectionGroups[sectionPage]
-				? [sectionGroups[sectionPage]]
-				: []
-			: sectionGroups;
+	const allQuestionsLayout = effectiveQuestionLayout === QUESTION_LAYOUT_SCROLL;
+	const loadedSectionGroups = useMemo(
+		() =>
+			allQuestionsLayout
+				? sliceAuthoringGroups(sectionGroups, loadedQuestionPages)
+				: { groups: [], loadedPages: 0, total: 0, totalPages: 1, visible: 0, hasMore: false },
+		[allQuestionsLayout, sectionGroups, loadedQuestionPages]
+	);
+	const visibleSectionGroups = allQuestionsLayout
+		? loadedSectionGroups.groups
+		: sectionGroups[sectionPage]
+			? [{ ...sectionGroups[sectionPage], isFirstSlice: true, isLastSlice: true }]
+			: [];
+	const busyLabel = importing ? 'Importing quiz…' : viewBusyLabel;
+
+	useEffect(() => {
+		const questionId = pendingRevealQuestionIdRef.current;
+		if (questionId == null) return;
+		if (allQuestionsLayout) {
+			const page = findAuthoringQuestionPage(
+				sectionGroups,
+				questionId,
+				AUTHORING_QUESTIONS_PER_PAGE
+			);
+			if (page == null) {
+				pendingRevealQuestionIdRef.current = null;
+				return;
+			}
+			if (page >= loadedSectionGroups.loadedPages) {
+				setLoadedQuestionPages(page + 1);
+				return;
+			}
+		}
+		pendingRevealQuestionIdRef.current = null;
+		requestAnimationFrame(() =>
+			requestAnimationFrame(() => scrollAuthoringQuestionIntoView(questionId))
+		);
+	}, [sectionGroups, allQuestionsLayout, loadedSectionGroups.loadedPages]);
+
+	const loadMoreQuestions = () => {
+		if (!loadedSectionGroups.hasMore) return;
+		runViewBusy('Loading more questions…', () => {
+			setLoadedQuestionPages((count) => count + 1);
+		});
+	};
+
+	const switchQuestionLayout = (nextLayout) => {
+		if (nextLayout === questionLayout) return;
+		runViewBusy(
+			nextLayout === QUESTION_LAYOUT_SECTION ? 'Loading section view…' : 'Loading all questions…',
+			() => setQuestionLayout(nextLayout)
+		);
+	};
+
+	const switchSectionPage = (nextPage, { json = false } = {}) => {
+		if (!json && nextPage === sectionPage) return;
+		runViewBusy(json ? 'Loading section JSON…' : 'Loading section…', () => {
+			if (json) setJsonAllSections(false);
+			setSectionPage(nextPage);
+		});
+	};
+
+	const showAllJsonSections = () => {
+		if (jsonAllSections) return;
+		runViewBusy('Loading all sections JSON…', () => setJsonAllSections(true));
+	};
 
 	const openImagePreview = (src, title = 'Image preview') => {
 		if (!src) return;
@@ -499,13 +592,15 @@ export default function CreateQuizPage() {
 		};
 	}, []);
 
-	const handleImportQuiz = (event) => {
-		const file = event.target.files[0];
+	const handleImportQuiz = async (event) => {
+		const file = event.target.files?.[0];
 		setImportError('');
 		if (!file) return;
-		const reader = new FileReader();
-		reader.onload = (e) => {
-			const parsed = parseQuizJsonText(String(e.target.result || ''));
+		setImporting(true);
+		try {
+			await waitForNextPaint();
+			const text = await readFileText(file);
+			const parsed = parseQuizJsonText(text);
 			if (!parsed.ok) {
 				setImportError(parsed.diagnostics?.[0]?.message || 'Invalid quiz JSON structure.');
 				return;
@@ -551,8 +646,13 @@ export default function CreateQuizPage() {
 			setRandomQuestionChoices(merged.questions.some((q) => q.randomChoices === true));
 			setSections(merged.sections);
 			setQuestions(merged.questions);
-		};
-		reader.readAsText(file);
+			setLoadedQuestionPages(1);
+			pendingRevealQuestionIdRef.current = null;
+		} catch {
+			setImportError('Could not read quiz JSON file.');
+		} finally {
+			setImporting(false);
+		}
 	};
 
 	const handleInputChange = (id, field, value) => {
@@ -658,7 +758,7 @@ export default function CreateQuizPage() {
 			const copy = duplicateAuthoringQuestion(qs[idx]);
 			const next = [...qs];
 			next.splice(idx + 1, 0, copy);
-			requestAnimationFrame(() => scrollAuthoringQuestionIntoView(copy.id));
+			pendingRevealQuestionIdRef.current = copy.id;
 			return next;
 		});
 	};
@@ -706,10 +806,13 @@ export default function CreateQuizPage() {
 	const addQuestion = (sectionKey = null) => {
 		const key =
 			sectionKey ?? (sections.length > 0 ? sections[sections.length - 1].clientKey : null);
-		setQuestions((qs) => [
-			...qs,
-			getDefaultQuestion(createQuestionClientId(), randomQuestionChoices, key)
-		]);
+		const question = getDefaultQuestion(
+			createQuestionClientId(),
+			randomQuestionChoices,
+			key
+		);
+		setQuestions((qs) => [...qs, question]);
+		pendingRevealQuestionIdRef.current = question.id;
 	};
 
 	const addSection = () => {
@@ -724,6 +827,7 @@ export default function CreateQuizPage() {
 			return [...prev, next];
 		});
 		setActiveSectionKey(next.clientKey);
+		if (allQuestionsLayout) setLoadedQuestionPages(loadedSectionGroups.totalPages);
 	};
 
 	const updateSectionTitle = (clientKey, title) => {
@@ -753,12 +857,12 @@ export default function CreateQuizPage() {
 
 	const moveQuestionInSection = (questionId, direction) => {
 		setQuestions((qs) => moveQuestionWithinSection(qs, sectionsRef.current, questionId, direction));
-		scrollAuthoringQuestionIntoView(questionId);
+		pendingRevealQuestionIdRef.current = questionId;
 	};
 
 	const moveQuestionToEdge = (questionId, edge) => {
 		setQuestions((qs) => moveQuestionToSectionEdge(qs, sectionsRef.current, questionId, edge));
-		scrollAuthoringQuestionIntoView(questionId);
+		pendingRevealQuestionIdRef.current = questionId;
 	};
 
 	const transferQuestion = (questionId, direction) => {
@@ -770,6 +874,7 @@ export default function CreateQuizPage() {
 				direction
 			);
 			if (targetKey) setActiveSectionKey(targetKey);
+			pendingRevealQuestionIdRef.current = questionId;
 			return next;
 		});
 	};
@@ -1049,6 +1154,7 @@ export default function CreateQuizPage() {
 					response.data?.quiz?.uuid || response.data?.quiz?.quiz_id || response.data?.uuid;
 				await invalidateQuizQueries();
 				toast.success('Quiz created!');
+				clearStoredSectionIndex(quizActiveSectionStorageKey(quizId));
 				navigate(`/quizzes/${quizId}`);
 			}
 		} catch (error) {
@@ -1304,7 +1410,10 @@ export default function CreateQuizPage() {
 	);
 
 	return (
-		<div className={cn('pb-20', reviewing ? 'lg:pb-24' : 'lg:pb-0')}>
+		<div
+			className={cn('pb-20', reviewing ? 'lg:pb-24' : 'lg:pb-0')}
+			aria-busy={busyLabel ? true : undefined}
+		>
 			<PageHeader
 				title="Create Quiz"
 				icon={ListChecks}
@@ -1371,7 +1480,8 @@ export default function CreateQuizPage() {
 							variant="secondary"
 							size="sm"
 							className="cursor-pointer"
-							disabled={reviewing}
+							disabled={reviewing || importing}
+							loading={importing}
 							onClick={() => {
 								fileInputRef.current.value = '';
 								fileInputRef.current.click();
@@ -1383,7 +1493,7 @@ export default function CreateQuizPage() {
 							size="sm"
 							className="cursor-pointer"
 							loading={creating}
-							disabled={reviewing}
+							disabled={reviewing || importing}
 							title={reviewing ? 'Accept or reject AI changes first' : undefined}
 							onClick={handleCreateQuiz}
 						>
@@ -1460,7 +1570,7 @@ export default function CreateQuizPage() {
 					{!jsonView && sectionLayoutAvailable && (
 						<QuestionDisplayLayoutToggle
 							layout={questionLayout}
-							onLayoutChange={setQuestionLayout}
+							onLayoutChange={switchQuestionLayout}
 						/>
 					)}
 				</div>
@@ -1471,13 +1581,10 @@ export default function CreateQuizPage() {
 							<SectionQuestionNavigator
 								groups={sectionGroups}
 								sectionPage={sectionPage}
-								onSectionPageChange={(next) => {
-									setJsonAllSections(false);
-									setSectionPage(next);
-								}}
+								onSectionPageChange={(next) => switchSectionPage(next, { json: true })}
 								showAllOption
 								allActive={jsonAllSections}
-								onAllSelect={() => setJsonAllSections(true)}
+								onAllSelect={showAllJsonSections}
 								className="mb-3"
 							/>
 						)}
@@ -1509,10 +1616,11 @@ export default function CreateQuizPage() {
 							<SectionQuestionNavigator
 								groups={sectionGroups}
 								sectionPage={sectionPage}
-								onSectionPageChange={setSectionPage}
+								onSectionPageChange={(next) => switchSectionPage(next)}
 							/>
 						)}
-						{visibleSectionGroups.map(({ section, questions: groupQuestions }) => (
+						{visibleSectionGroups.map(
+							({ section, questions: groupQuestions, isLastSlice = true }) => (
 							<div key={section?.clientKey || 'ungrouped'} className="space-y-3">
 								{section && (
 									<div
@@ -1572,7 +1680,7 @@ export default function CreateQuizPage() {
 								)}
 								<div className="space-y-3">
 									{groupQuestions.map((question) => {
-										const index = authoringQuestions.findIndex((q) => q.id === question.id);
+										const index = questionIndexById.get(question.id) ?? 0;
 										const reviewMeta = aiProposal.metaFor(question.id);
 										const isRemoved = question._reviewKind === 'removed';
 										const answerSummary = question.diagramQuiz
@@ -1613,11 +1721,7 @@ export default function CreateQuizPage() {
 																<>
 																	<QuestionHeaderActions>
 																	<QuestionOrderControls
-																		{...questionAuthoringMoveState(
-																			questions,
-																			sections,
-																			question.id
-																		)}
+																		{...(moveStateByQuestionId.get(question.id) || {})}
 																		showTransfer={sections.length >= 2}
 																		onMoveToStart={() => moveQuestionToEdge(question.id, 'start')}
 																		onMoveUp={() => moveQuestionInSection(question.id, -1)}
@@ -1998,7 +2102,7 @@ export default function CreateQuizPage() {
 										);
 									})}
 								</div>
-								{section && !reviewing && (
+								{section && !reviewing && isLastSlice && (
 									<Button
 										type="button"
 										variant="ghost"
@@ -2010,7 +2114,8 @@ export default function CreateQuizPage() {
 									</Button>
 								)}
 							</div>
-						))}
+						)
+						)}
 						{authoringSections.length === 0 && !reviewing && (
 							<Button
 								variant="secondary"
@@ -2021,6 +2126,26 @@ export default function CreateQuizPage() {
 								<Plus size={14} /> Add question
 							</Button>
 						)}
+						{allQuestionsLayout &&
+							loadedSectionGroups.total > AUTHORING_QUESTIONS_PER_PAGE && (
+								<div className="border-line mt-6 flex flex-col items-center gap-3 border-t pt-4">
+									<p className="text-muted text-sm" role="status" aria-live="polite">
+										Showing {loadedSectionGroups.visible} of {loadedSectionGroups.total}{' '}
+										questions
+									</p>
+									{loadedSectionGroups.hasMore && (
+										<Button
+											type="button"
+											variant="secondary"
+											size="sm"
+											className="min-w-24 cursor-pointer"
+											onClick={loadMoreQuestions}
+										>
+											More
+										</Button>
+									)}
+								</div>
+							)}
 					</>
 				)}
 			</div>
@@ -2293,6 +2418,11 @@ export default function CreateQuizPage() {
 					/>
 				)}
 			</Modal>
+
+			<AuthoringBusyOverlay label={busyLabel} />
+			<MoveToTopButton
+				className={reviewing ? 'max-lg:bottom-32 lg:bottom-24' : 'max-lg:bottom-20'}
+			/>
 		</div>
 	);
 }

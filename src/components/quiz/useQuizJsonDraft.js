@@ -40,7 +40,8 @@ export function useQuizJsonDraft({
 	quizMeta,
 	persistIds = false,
 	disabled = false,
-	sectionKey = null
+	sectionKey = null,
+	active = true
 }) {
 	const questionsRef = useRef(questions);
 	const sectionsRef = useRef(sections);
@@ -80,6 +81,10 @@ export function useQuizJsonDraft({
 	);
 
 	useEffect(() => {
+		if (!active) {
+			jsonFocusedRef.current = false;
+			return;
+		}
 		const scopeChanged = lastScopeRef.current !== sectionKey;
 		lastScopeRef.current = sectionKey;
 		if (!scopeChanged && (jsonFocusedRef.current || applyingJsonRef.current)) {
@@ -93,12 +98,11 @@ export function useQuizJsonDraft({
 			// Intentional sync from the form into the editable JSON buffer.
 			// eslint-disable-next-line react-hooks/set-state-in-effect
 			setJsonText((prev) => (prev === next ? prev : next));
-			// eslint-disable-next-line react-hooks/set-state-in-effect
 			setDiagnostics((prev) => (prev.length ? [] : prev));
 		} catch {
 			/* keep last JSON if serialize fails (e.g. empty draft or missing section) */
 		}
-	}, [sectionKey, serializeArgs]);
+	}, [active, sectionKey, serializeArgs]);
 
 	const applyJsonText = useCallback(
 		(value) => {

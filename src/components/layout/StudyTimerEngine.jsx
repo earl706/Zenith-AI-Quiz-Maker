@@ -33,7 +33,6 @@ export function StudyTimerEngine() {
 	const stopAlarmSound = useStudyTimerStore((s) => s.stopAlarmSound);
 	const alarmActive = useStudyTimerStore((s) => s.alarmActive);
 	const alarmCompletedPhase = useStudyTimerStore((s) => s.alarmCompletedPhase);
-	const pendingAfterAlarm = useStudyTimerStore((s) => s.pendingAfterAlarm);
 	const finishingRef = useRef(false);
 
 	const handleAlarmDismiss = () => {
@@ -149,24 +148,13 @@ export function StudyTimerEngine() {
 		: breakAlarm
 			? 'Break finished'
 			: 'Study timer finished';
-	const alarmHint = restAlarm
-		? 'Stop the alarm when you are ready.'
-		: breakAlarm
-			? 'Stop the alarm to start your next focus round.'
-			: pendingAfterAlarm === 'start_break'
-				? 'Stop the alarm to start your break.'
-				: 'Stop the alarm to continue.';
-
 	if (!alarmActive) return null;
 
 	return (
-		<div className="fixed bottom-6 left-1/2 z-50 w-[min(100%,24rem)] -translate-x-1/2 px-4 sm:px-0">
-			<div className="border-line bg-surface flex flex-col gap-3 rounded-lg border px-4 py-3 shadow-xl sm:flex-row sm:items-center">
-				<div className="min-w-0 flex-1">
-					<p className="text-fg text-sm font-medium">{alarmTitle}</p>
-					<p className="text-muted mt-0.5 text-xs">{alarmHint}</p>
-				</div>
-				<div className="flex shrink-0 items-center gap-2">
+		<div className="fixed bottom-6 left-1/2 z-[9999] w-[min(100%,24rem)] -translate-x-1/2 px-4 sm:px-0">
+			<div className="border-line bg-surface flex flex-col gap-3 rounded-lg border px-4 py-3 shadow-xl">
+				<p className="text-fg text-sm font-medium">{alarmTitle}</p>
+				<div className="flex flex-wrap items-center justify-center gap-2">
 					<Button size="sm" variant="ghost" onClick={stopAlarmSound}>
 						<VolumeX size={15} />
 						Stop sound

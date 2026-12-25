@@ -184,86 +184,144 @@ export default function AttemptStatusPanel({
 	]);
 
 	return (
-		<aside className="flex w-full shrink-0 flex-col gap-3 lg:sticky lg:top-6 lg:w-64 lg:self-start">
-			{onToggleFocusMode && (
-				<Button
-					type="button"
-					variant={focusMode ? 'secondary' : 'ghost'}
-					size="sm"
-					className="w-full cursor-pointer justify-center"
-					aria-pressed={focusMode}
-					title={focusMode ? 'Exit focus mode (Esc)' : 'Enter focus mode'}
-					onClick={onToggleFocusMode}
-				>
-					{focusMode ? <Minimize2 size={14} /> : <Focus size={14} />}
-					{focusMode ? 'Exit focus mode' : 'Focus mode'}
-				</Button>
-			)}
-			{imageSrc && <img src={imageSrc} alt="" className="h-auto w-full object-contain" />}
-
-			{!showResults && (
-				<Card className="flex flex-col items-center gap-3 p-5">
-					<p className="text-muted text-xs font-medium tracking-wide uppercase">Progress</p>
-					<ProgressRing value={progressPct} size={72} stroke={6} tone="primary" />
-					<p className="text-fg text-sm font-medium">
-						{answeredCount} of {totalQuestions} answered
-					</p>
-					{onPause && (
-						<Button
-							variant="secondary"
-							className="w-full cursor-pointer"
-							onClick={onPause}
-							disabled={submitting}
-						>
-							<Pause size={14} /> Pause
-						</Button>
+		<aside className="bg-bg/95 sticky top-0 z-20 flex w-full shrink-0 flex-col gap-2 pt-1 pb-2 backdrop-blur">
+			{showResults ? (
+				<>
+					{(imageSrc || onToggleFocusMode) && (
+						<div className="flex flex-wrap items-center gap-3">
+							{imageSrc && (
+								<img
+									src={imageSrc}
+									alt=""
+									className="hidden h-12 w-auto max-w-24 shrink-0 rounded-md object-contain sm:block"
+								/>
+							)}
+							{onToggleFocusMode && (
+								<Button
+									type="button"
+									variant={focusMode ? 'secondary' : 'ghost'}
+									size="sm"
+									className="cursor-pointer"
+									aria-pressed={focusMode}
+									title={focusMode ? 'Exit focus' : 'Enter focus'}
+									onClick={onToggleFocusMode}
+								>
+									{focusMode ? <Minimize2 size={14} /> : <Focus size={14} />}
+									{focusMode ? 'Exit focus' : 'Focus mode'}
+								</Button>
+							)}
+						</div>
 					)}
-					{onSubmit && (
-						<Button
-							ref={submitButtonRef}
-							className="w-full cursor-pointer"
-							loading={submitting}
-							disabled={totalQuestions === 0}
-							onClick={requestSubmit}
-						>
-							Submit quiz
-						</Button>
+					{(onRetake || onRetakeSame || onBackToList || onExit) && (
+						<Card className="flex w-full max-w-xs flex-col gap-2 p-4">
+							{onRetakeSame && (
+								<Button className="w-full cursor-pointer" onClick={onRetakeSame}>
+									<Play size={14} /> Retake
+								</Button>
+							)}
+							{onRetake && (
+								<Button
+									className="w-full cursor-pointer"
+									variant="secondary"
+									onClick={onRetake}
+								>
+									<SlidersHorizontal size={14} /> Adjust & retake
+								</Button>
+							)}
+							{onBackToList && (
+								<Button
+									className="w-full cursor-pointer"
+									variant="secondary"
+									onClick={onBackToList}
+								>
+									<List size={14} /> Quiz list
+								</Button>
+							)}
+							{onExit && (
+								<Button
+									className="w-full cursor-pointer"
+									variant="ghost"
+									onClick={onExit}
+								>
+									<LogOut size={14} /> {exitLabel}
+								</Button>
+							)}
+						</Card>
 					)}
-					{onExit && (
-						<Button
-							variant="ghost"
-							className="w-full cursor-pointer"
-							onClick={requestExit}
-							disabled={submitting}
-						>
-							<LogOut size={14} /> {exitLabel}
-						</Button>
-					)}
-				</Card>
-			)}
-
-			{showResults && (onRetake || onRetakeSame || onBackToList || onExit) && (
-				<Card className="flex flex-col gap-2 p-5">
-					{onRetakeSame && (
-						<Button className="w-full cursor-pointer" onClick={onRetakeSame}>
-							<Play size={14} /> Retake
-						</Button>
-					)}
-					{onRetake && (
-						<Button className="w-full cursor-pointer" variant="secondary" onClick={onRetake}>
-							<SlidersHorizontal size={14} /> Adjust & retake
-						</Button>
-					)}
-					{onBackToList && (
-						<Button className="w-full cursor-pointer" variant="secondary" onClick={onBackToList}>
-							<List size={14} /> Quiz list
-						</Button>
-					)}
-					{onExit && (
-						<Button className="w-full cursor-pointer" variant="ghost" onClick={onExit}>
-							<LogOut size={14} /> {exitLabel}
-						</Button>
-					)}
+				</>
+			) : (
+				<Card className="flex w-full flex-col overflow-hidden sm:flex-row sm:items-stretch">
+					<div className="flex min-w-0 flex-1 items-center gap-3 p-4">
+						{imageSrc && (
+							<img
+								src={imageSrc}
+								alt=""
+								className="hidden h-12 w-auto max-w-24 shrink-0 rounded-md object-contain sm:block"
+							/>
+						)}
+						<ProgressRing value={progressPct} size={48} stroke={5} tone="primary" />
+						<div className="min-w-0 flex-1">
+							<p className="text-muted text-xs font-medium tracking-wide uppercase">
+								Progress
+							</p>
+							<p className="text-fg text-sm font-medium">
+								{answeredCount} of {totalQuestions} answered
+							</p>
+							{unanswered > 0 && (
+								<p className="text-muted text-xs">{unanswered} unanswered</p>
+							)}
+						</div>
+					</div>
+					<div className="border-line grid shrink-0 grid-cols-2 gap-2 border-t p-3 sm:w-80 sm:border-t-0 sm:border-l">
+						{onToggleFocusMode && (
+							<Button
+								type="button"
+								variant={focusMode ? 'secondary' : 'ghost'}
+								size="sm"
+								className="w-full cursor-pointer justify-center"
+								aria-pressed={focusMode}
+								title={focusMode ? 'Exit focus' : 'Enter focus'}
+								onClick={onToggleFocusMode}
+							>
+								{focusMode ? <Minimize2 size={14} /> : <Focus size={14} />}
+								{focusMode ? 'Exit focus' : 'Focus mode'}
+							</Button>
+						)}
+						{onPause && (
+							<Button
+								variant="secondary"
+								size="sm"
+								className="w-full cursor-pointer justify-center"
+								onClick={onPause}
+								disabled={submitting}
+							>
+								<Pause size={14} /> Pause
+							</Button>
+						)}
+						{onSubmit && (
+							<Button
+								ref={submitButtonRef}
+								size="sm"
+								className="w-full cursor-pointer justify-center"
+								loading={submitting}
+								disabled={totalQuestions === 0}
+								onClick={requestSubmit}
+							>
+								Submit quiz
+							</Button>
+						)}
+						{onExit && (
+							<Button
+								variant="ghost"
+								size="sm"
+								className="w-full cursor-pointer justify-center"
+								onClick={requestExit}
+								disabled={submitting}
+							>
+								<LogOut size={14} /> {exitLabel}
+							</Button>
+						)}
+					</div>
 				</Card>
 			)}
 

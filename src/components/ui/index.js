@@ -12,3 +12,4 @@ export { Avatar } from './Avatar';
 export { Pagination } from './Pagination';
 export { ListToolbar } from './ListToolbar';
 export { IconChoice } from './IconChoice';
+export { MoveToTopButton } from './MoveToTopButton';

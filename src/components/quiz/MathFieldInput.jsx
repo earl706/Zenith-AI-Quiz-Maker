@@ -57,6 +57,11 @@ function tryFocusMathField(mf, { preventScroll = false } = {}) {
 	return isMathFieldFocused(mf);
 }
 
+function updateFieldRefObj(fieldRef, value) {
+	if (!fieldRef || typeof fieldRef !== 'object') return;
+	fieldRef.current = value;
+}
+
 /**
  * Focus ASAP; if MathLive is not ready yet, retry on mount / frames / short delays.
  * Does not change virtual-keyboard policy — same as a user click-focus.
@@ -122,6 +127,8 @@ export default function MathFieldInput({
 	value = '',
 	onChange,
 	onEnter,
+	onKeyDown,
+	onMoveOut,
 	placeholder = 'Enter expression',
 	className,
 	disabled = false,
@@ -133,6 +140,8 @@ export default function MathFieldInput({
 	const lastEmitted = useRef(null);
 	const onChangeRef = useRef(onChange);
 	const onEnterRef = useRef(onEnter);
+	const onKeyDownRef = useRef(onKeyDown);
+	const onMoveOutRef = useRef(onMoveOut);
 	const reactId = useId();
 
 	useEffect(() => {
@@ -144,15 +153,23 @@ export default function MathFieldInput({
 	}, [onEnter]);
 
 	useEffect(() => {
+		onKeyDownRef.current = onKeyDown;
+	}, [onKeyDown]);
+
+	useEffect(() => {
+		onMoveOutRef.current = onMoveOut;
+	}, [onMoveOut]);
+
+	useEffect(() => {
 		const mf = ref.current;
 		if (typeof fieldRef === 'function') {
 			fieldRef(mf);
 			return () => fieldRef(null);
 		}
 		if (fieldRef && typeof fieldRef === 'object') {
-			fieldRef.current = mf;
+			updateFieldRefObj(fieldRef, mf);
 			return () => {
-				fieldRef.current = null;
+				updateFieldRefObj(fieldRef, null);
 			};
 		}
 		return undefined;
@@ -179,7 +196,8 @@ export default function MathFieldInput({
 		};
 
 		const handleKeyDownCapture = (event) => {
-			if (!isAltMatrixChord(event)) return;
+			onKeyDownRef.current?.(event);
+			if (event.defaultPrevented || !isAltMatrixChord(event)) return;
 			if (mf.mode && mf.mode !== 'math') return;
 			event.preventDefault();
 			event.stopPropagation();
@@ -202,9 +220,14 @@ export default function MathFieldInput({
 			onEnterRef.current(lastEmitted.current ?? mf.value ?? '');
 		};
 
+		const handleMoveOut = (event) => {
+			onMoveOutRef.current?.(event);
+		};
+
 		mf.addEventListener('input', handleInput);
 		mf.addEventListener('keydown', handleKeyDownCapture, true);
 		mf.addEventListener('keydown', handleKeyDown);
+		mf.addEventListener('move-out', handleMoveOut);
 
 		let cancelAutoFocus = null;
 		if (autoFocus && !disabled) {
@@ -216,6 +239,7 @@ export default function MathFieldInput({
 			mf.removeEventListener('input', handleInput);
 			mf.removeEventListener('keydown', handleKeyDownCapture, true);
 			mf.removeEventListener('keydown', handleKeyDown);
+			mf.removeEventListener('move-out', handleMoveOut);
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only field setup
 	}, []);

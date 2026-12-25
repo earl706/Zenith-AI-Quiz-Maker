@@ -28,6 +28,7 @@ import {
 	CardBody,
 	EmptyState,
 	LoadingScreen,
+	MoveToTopButton,
 	Pagination,
 	ProgressRing
 } from '../components/ui';
@@ -51,6 +52,7 @@ import QuizQuestionListLayout from '../components/quiz/QuizQuestionListLayout';
 import QuestionEditModal from '../components/quiz/QuestionEditModal';
 import {
 	QUESTION_LAYOUT_SECTION,
+	quizActiveSectionStorageKey,
 	useQuestionDisplayLayout,
 	useSectionPageIndex
 } from '../components/quiz/useQuestionDisplayLayout';
@@ -209,7 +211,9 @@ const handleQuestionSaved = (savedQuestion) => {
 	);
 	const sectionLayoutAvailable = canUseSectionQuestionLayout(sections) && sectionGroups.length >= 2;
 	const viewingSectionLayout = questionLayout === QUESTION_LAYOUT_SECTION && sectionLayoutAvailable;
-	const [sectionPage, setSectionPage] = useSectionPageIndex(sectionGroups);
+	const [sectionPage, setSectionPage] = useSectionPageIndex(sectionGroups, {
+		storageKey: quizActiveSectionStorageKey(id)
+	});
 	const questionNumberById = useMemo(() => {
 		const map = new Map();
 		orderedQuestions.forEach((q, i) => {
@@ -832,6 +836,7 @@ const handleQuestionSaved = (savedQuestion) => {
 				/>
 			)}
 			</div>
+			<MoveToTopButton />
 	</div>
 	);
 }

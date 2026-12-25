@@ -108,6 +108,7 @@ export function QuestionFaces({
 	const [height, setHeight] = useState(null);
 
 	useLayoutEffect(() => {
+		if (showBoth) return undefined;
 		const el = showAnswer ? answerRef.current : questionRef.current;
 		if (!el) return undefined;
 		const update = () => setHeight(el.offsetHeight);
@@ -115,7 +116,7 @@ export function QuestionFaces({
 		const observer = new ResizeObserver(update);
 		observer.observe(el);
 		return () => observer.disconnect();
-	}, [showAnswer]);
+	}, [showAnswer, showBoth]);
 
 	if (showBoth) {
 		// Expand-all mode: question and answer stacked, both interactive.
@@ -144,18 +145,14 @@ export function QuestionFaces({
 			>
 				{questionFace}
 			</div>
-			<div
-				ref={answerRef}
-				aria-hidden={!showAnswer}
-				className={cn(
-					'transition-opacity duration-200',
-					showAnswer
-						? 'opacity-100'
-						: 'pointer-events-none absolute inset-x-0 top-0 opacity-0'
-				)}
-			>
-				{answerFace}
-			</div>
+			{showAnswer && (
+				<div
+					ref={answerRef}
+					className="transition-opacity duration-200 opacity-100"
+				>
+					{answerFace}
+				</div>
+			)}
 		</div>
 	);
 }

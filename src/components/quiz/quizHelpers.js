@@ -1235,36 +1235,38 @@ export function transferQuestionToAdjacentSection(questions, sections, questionI
 
 /** Button enablement for in-section up/down and adjacent-section transfer. */
 export function questionAuthoringMoveState(questions, sections, questionId) {
-	const groups = questionsGroupedBySection(questions, sections);
-	let group = null;
-	let idx = -1;
-	for (const g of groups) {
-		idx = g.questions.findIndex((q) => q.id === questionId);
-		if (idx >= 0) {
-			group = g;
-			break;
-		}
-	}
-	if (!group) {
-		return {
+	return (
+		buildQuestionAuthoringMoveStates(questions, sections).get(questionId) || {
 			canMoveUp: false,
 			canMoveDown: false,
 			canTransferPrev: false,
 			canTransferNext: false
-		};
-	}
+		}
+	);
+}
 
+/** Compute every question's reorder/transfer button state in one grouped pass. */
+export function buildQuestionAuthoringMoveStates(questions, sections) {
+	const groups = questionsGroupedBySection(questions, sections);
 	const sectionKeys = (sections || []).map((s) => s.clientKey);
-	const fromKey = group.section?.clientKey ?? null;
-	const fromSecIdx = fromKey != null ? sectionKeys.indexOf(fromKey) : -1;
 	const hasSections = sectionKeys.length >= 2;
-
-	return {
-		canMoveUp: idx > 0,
-		canMoveDown: idx >= 0 && idx < group.questions.length - 1,
-		canTransferPrev: hasSections && (fromSecIdx > 0 || fromSecIdx < 0),
-		canTransferNext: hasSections && (fromSecIdx >= 0 ? fromSecIdx < sectionKeys.length - 1 : true)
-	};
+	const sectionIndexByKey = new Map(sectionKeys.map((key, index) => [key, index]));
+	const states = new Map();
+	for (const group of groups) {
+		const fromKey = group.section?.clientKey ?? null;
+		const fromSecIdx = fromKey != null ? (sectionIndexByKey.get(fromKey) ?? -1) : -1;
+		const lastIndex = group.questions.length - 1;
+		group.questions.forEach((question, index) => {
+			states.set(question.id, {
+				canMoveUp: index > 0,
+				canMoveDown: index < lastIndex,
+				canTransferPrev: hasSections && (fromSecIdx > 0 || fromSecIdx < 0),
+				canTransferNext:
+					hasSections && (fromSecIdx >= 0 ? fromSecIdx < sectionKeys.length - 1 : true)
+			});
+		});
+	}
+	return states;
 }
 
 export function buildAnswerRecords(questions) {
