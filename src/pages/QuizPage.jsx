@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 
 import { get, put } from '../lib/api';
-import { downloadQuizAsJson } from '../lib/exportQuizJson';
 import { cn, formatDate, formatDurationSeconds, fromNow } from '../lib/format';
 import { resolveQuizImageSrc } from '../lib/quizImages';
 import { answersEqual } from '../lib/mathAnswersEqual';
@@ -81,6 +80,8 @@ import SectionMasteryBadge, {
 } from '../components/quiz/SectionMasteryBadge';
 import { paginateClient } from '../hooks/useListControls';
 
+const ExportQuizJsonModal = lazy(() => import('../components/quiz/ExportQuizJsonModal'));
+
 const ATTEMPTS_PAGE_SIZE = 5;
 function parseQuizSummary(payload) {
 	if (!payload || typeof payload !== 'object') {
@@ -114,6 +115,7 @@ export default function QuizPage() {
 	const { isAnswerVisible, cardProps } = usePinnedQuestions();
 	const [roadmapOpen, setRoadmapOpen] = useState(false);
 	const [mergeOpen, setMergeOpen] = useState(false);
+	const [exportOpen, setExportOpen] = useState(false);
 	const [attemptsPager, setAttemptsPager] = useState({ quizId: id, page: 1 });
 	const attemptsPage = attemptsPager.quizId === id ? attemptsPager.page : 1;
 	const setAttemptsPage = (page) => setAttemptsPager({ quizId: id, page });
@@ -242,12 +244,7 @@ const handleQuestionSaved = (savedQuestion) => {
 	};
 
 	const handleExportJson = () => {
-		try {
-			const { filename } = downloadQuizAsJson(quiz, orderedQuestions);
-			toast.success(`Exported ${filename}`);
-		} catch (error) {
-			toast.error(error?.message || 'Could not export quiz JSON.');
-		}
+		setExportOpen(true);
 	};
 
 	const startTitleEdit = () => {
@@ -453,6 +450,16 @@ const handleQuestionSaved = (savedQuestion) => {
 					}
 				}}
 			/>
+			{exportOpen && (
+				<Suspense fallback={null}>
+					<ExportQuizJsonModal
+						open={exportOpen}
+						onClose={() => setExportOpen(false)}
+						quiz={quiz}
+						questions={orderedQuestions}
+					/>
+				</Suspense>
+			)}
 			{quiz.quiz_image && (
 				<div className="border-line bg-surface mb-6 overflow-hidden rounded-md border">
 					<img

@@ -23,7 +23,13 @@ export function Modal({ open, onClose, title, children, footer, size = 'md', bod
 		};
 	}, [open, onClose]);
 
-	const widths = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' };
+	const widths = {
+		sm: 'max-w-sm',
+		md: 'max-w-lg',
+		lg: 'max-w-2xl',
+		xl: 'max-w-4xl',
+		full: 'w-full max-w-[1600px] sm:w-[calc(100vw-2rem)]'
+	};
 
 	if (typeof document === 'undefined') return null;
 
